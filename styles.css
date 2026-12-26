@@ -749,3 +749,16 @@ body.gated #toTop, body.gated #newStoriesBtn, body.gated .topnav{display:none !i
 @media(prefers-reduced-motion:reduce){
   .welcome-hero h1,.welcome-cta,.marquee-track{animation:none}
 }
+
+/* graffiti polish: keep tags clear of copy */
+.welcome-hero::before{opacity:.72}
+.welcome-sub{position:relative;z-index:1;text-shadow:0 1px 14px rgba(5,4,18,.85)}
+.g2{top:104px}
+.g5{bottom:auto;top:46%}
+.cta-wrap{margin-bottom:26px}
+.welcome-note{margin-top:4px}
+@media(max-width:760px){
+  .g2{top:86px;right:2%}
+  .g5{top:auto;bottom:196px;left:2%}
+  .g6{bottom:224px}
+}

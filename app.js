@@ -918,7 +918,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=15").then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=16").then(r => r.update()).catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -1487,7 +1487,7 @@ function checkAlerts(fresh){
       f.startsWith("company:") ? (COMPANIES.find(c => c[0] === f.slice(8))?.[5] || []).some(k => text.includes(k)) : false);
     if (!hit) continue;
     S.alerts.unshift({ title: a.title, id: a.id, when: Date.now(), why: hit });
-    toast("🔔 Alert: " + a.title.slice(0, 70) + "…");
+    if (fbUser) toast("🔔 Alert: " + a.title.slice(0, 70) + "…");
     if ("Notification" in window && Notification.permission === "granted")
       new Notification("⚡ AI Pulse alert", { body: a.title });
   }
