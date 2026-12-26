@@ -910,7 +910,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=13").then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=14").then(r => r.update()).catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -987,7 +987,7 @@ async function liveCheck(){
     const fresh = mergeLive(await run());
     if (!S.sourcesOk.includes(name)) S.sourcesOk.push(name);
     LIVE.log.unshift({ time: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }), source: name, added: fresh.length });
-    if (fresh.length && (location.hash === "#/" || location.hash === "")){
+    if (fresh.length && fbUser && (location.hash === "#/" || location.hash === "")){
       if (scrollY < 1100 && document.activeElement?.id !== "searchInput"){
         const y = scrollY; viewHome(); initGlobe(); initReveal(); paintLive(); scrollTo(0, y);
       } else {
