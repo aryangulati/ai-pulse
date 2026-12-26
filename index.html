@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -24,12 +24,15 @@
   </a>
   <nav class="mainnav" aria-label="Main">
     <a href="#/" data-nav="home">📰 News</a>
+    <a href="#/ask" data-nav="ask">💬 Ask</a>
+    <a href="#/shorts" data-nav="shorts">📱 Shorts</a>
     <a href="#/explore" data-nav="explore">🔭 Explore</a>
     <a href="#/saved" data-nav="saved">🔖 Saved <b id="savedCount" class="pill-count">0</b></a>
   </nav>
   <div class="top-actions">
     <div class="streak" id="streakChip" title="Your daily reading streak">🔥 <b id="streakNum">1</b></div>
     <div class="xp" id="xpChip" title="XP earned by reading, saving and quizzes">⭐ <b id="xpNum">0</b> XP</div>
+    <button class="icon-btn" id="langBtn" title="Hinglish mode" aria-label="Toggle Hinglish mode">🇮🇳</button>
     <button class="icon-btn" id="themeBtn" title="Toggle light / dark" aria-label="Toggle theme">🌙</button>
     <button class="icon-btn" id="refreshBtn" title="Fetch the latest news now" aria-label="Refresh news">↻</button>
   </div>
@@ -62,14 +65,15 @@
 
 <nav class="bottomnav" aria-label="Mobile">
   <a href="#/" data-nav="home"><span>📰</span>News</a>
+  <a href="#/shorts" data-nav="shorts"><span>📱</span>Shorts</a>
+  <a href="#/ask" data-nav="ask"><span>💬</span>Ask</a>
   <a href="#/explore" data-nav="explore"><span>🔭</span>Explore</a>
   <a href="#/saved" data-nav="saved"><span>🔖</span>Saved</a>
-  <button id="bottomRefresh" type="button"><span>↻</span>Refresh</button>
 </nav>
 <div id="toast" role="status" aria-live="polite"></div>
 <button id="newStoriesBtn" type="button"></button>
 <button id="toTop" aria-label="Back to top">↑</button>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

@@ -327,6 +327,7 @@ function cardHTML(a, i = 0, featured = false){
         ${a.points ? `<span>· ▲ ${a.points}</span>` : ""}${S.read.has(a.id) ? `<span>· ✓ read</span>` : ""}</div>
       <h3><a href="#/article/${a.id}">${esc(a.title)}</a></h3>
       ${a.summary ? `<p>${esc(a.summary)}</p>` : ""}
+      ${impactMiniHTML(a)}
       <div class="card-foot">
         <a class="read-link" href="#/article/${a.id}">Read story →</a>
         <div class="card-actions">
@@ -428,6 +429,7 @@ function viewHome(){
     </div>
   </section>
 
+  ${featureStripHTML()}
   <section class="briefing">
     <div class="panel">
       <h3>☀️ Your daily briefing</h3>
@@ -550,6 +552,8 @@ function viewExplore(){
   <div class="section-head"><div><h2>🚀 Launches, tools & money</h2><p>New products to try and the deals moving the industry.</p></div></div>
   <div class="grid">${launches.map((a, i) => cardHTML(a, i)).join("") || "<p class='muted'>Nothing here yet — hit refresh.</p>"}</div>
 
+  ${companiesHTML()}
+  ${historyHTML()}
   <div class="section-head"><div><h2>🃏 AI flashcards</h2><p>Tap a card to flip it. Learn one term a day and you'll sound like an insider in a month.</p></div></div>
   <div class="flash-grid">${GLOSSARY.map(([term, def]) =>
     `<button class="flash" data-flash aria-label="Flashcard ${esc(term)}"><span class="flash-inner">
@@ -619,6 +623,12 @@ function viewArticle(id){
     ${keyTerms(a).length ? `<h3 style="font-family:'Space Grotesk'">🔑 Key terms in this story</h3>
       <div class="keyterms">${keyTerms(a).map(k => `<span>${esc(k)}</span>`).join("")}</div>` : ""}
     <div class="why"><h3>💡 Why it matters</h3><p>${esc(WHY[a.topic] || WHY.research)}</p></div>
+    ${impactHTML(a)}
+    <div class="reader-actions" style="margin-top:0">
+      <button class="btn ghost" data-listen="${a.id}">🎧 Listen to this story</button>
+      <button class="btn ghost" data-hinglish="${a.id}">🇮🇳 Hinglish me samjho</button>
+    </div>
+    <div id="hinglishBox"></div>
     <div class="reader-actions">
       <a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">Read full story at ${esc(a.source)} ↗</a>
       <button class="btn ghost" data-act="save" data-id="${a.id}">${S.saved.has(a.id) ? "🔖 Saved" : "🏷️ Save for later"}</button>
@@ -646,6 +656,7 @@ function viewSaved(){
     <h1>Saved & <span class="grad">recently read</span></h1>
     <p class="sub">Your personal AI reading list lives on this device. Save stories from any card and they wait for you here.</p>
   </section>
+  ${profileHTML()}
   ${saved.length ? `<div class="grid" style="margin-top:30px">${saved.map((a, i) => cardHTML(a, i)).join("")}</div>`
     : `<div class="empty"><div class="big">🏷️</div><h3>Nothing saved yet</h3>
        <p>Tap the tag icon on any story and it will live here.</p><a class="btn" href="#/">Browse latest news</a></div>`}
@@ -664,9 +675,14 @@ function route(){
   const hash = location.hash || "#/";
   document.title = "AI Pulse — Latest AI News, GenAI, LLM Agents, Quantum & More";
   document.querySelectorAll("[data-nav]").forEach(n => n.classList.remove("active"));
-  const nav = hash.startsWith("#/explore") ? "explore" : hash.startsWith("#/saved") ? "saved" : "home";
+  const nav = hash.startsWith("#/explore") ? "explore" : hash.startsWith("#/saved") ? "saved"
+    : hash.startsWith("#/ask") ? "ask" : hash.startsWith("#/shorts") ? "shorts" : "home";
   document.querySelectorAll(`[data-nav="${nav}"]`).forEach(n => n.classList.add("active"));
   if (hash.startsWith("#/article/")) viewArticle(hash.slice(10));
+  else if (hash.startsWith("#/company/")) viewCompany(hash.slice(10));
+  else if (hash.startsWith("#/models")) viewModels();
+  else if (nav === "ask") viewAsk();
+  else if (nav === "shorts") viewShorts();
   else if (nav === "explore") viewExplore();
   else if (nav === "saved") viewSaved();
   else viewHome();
@@ -757,7 +773,7 @@ $("#themeBtn").onclick = () => {
 };
 $("#refreshBtn").onclick = () => loadNews(true);
 $("#newStoriesBtn").onclick = e => { e.target.classList.remove("show"); route(); window.scrollTo({ top: 0, behavior: "smooth" }); };
-$("#bottomRefresh").onclick = () => { loadNews(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
+$("#bottomRefresh") && ($("#bottomRefresh").onclick = () => { loadNews(true); window.scrollTo({ top: 0, behavior: "smooth" }); });
 $("#toTop").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
 window.addEventListener("scroll", () => {
   $("#toTop").classList.toggle("show", scrollY > 700);
@@ -774,7 +790,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=5").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=6").catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -824,6 +840,7 @@ function mergeLive(articles){
   if (fresh.length){
     S.articles = [...fresh, ...S.articles].slice(0, 420);
     LIVE.newCount += fresh.length;
+    checkAlerts(fresh);
     renderTicker();
   }
   return fresh;
@@ -1032,6 +1049,436 @@ function initReveal(){
   }), { threshold: 0.12 });
   els.forEach(e => io.observe(e));
 }
+
+
+/* ===== 10-feature pack: Ask, Companies, Shorts, Audio, Alerts, Models,
+         History, Hinglish, Badges/Share, Impact ===== */
+S.hinglish = store.get("hinglish", false);
+S.follows = new Set(store.get("follows", []));
+S.alerts = store.get("alerts", []);
+function persistFollows(){ store.set("follows", [...S.follows]); store.set("alerts", S.alerts.slice(0, 30)); }
+
+/* --- 10. Impact meter --- */
+function impactOf(a){
+  const text = (a.title + " " + a.summary).toLowerCase();
+  let impact = 34 + Math.min(30, a.score / 4);
+  if (/launch|release|unveil|introduc|breakthrough|first|record/.test(text)) impact += 16;
+  if (/billion|funding|acquir|ipo|deal/.test(text)) impact += 10;
+  if (/paper|research|study|arxiv/.test(text)) impact += 7;
+  if (/rumou?r|leak|reportedly|may |could /.test(text)) impact -= 12;
+  impact = Math.max(8, Math.min(98, Math.round(impact)));
+  const hype = Math.max(5, Math.min(95, Math.round(impact * 0.55 + (/revolution|game.chang|insane|mind.blow|destroy|killer/.test(text) ? 30 : 8))));
+  const who = [];
+  if (/code|developer|api|open.source|github|sdk/.test(text)) who.push("👩‍💻 Developers");
+  if (/student|learn|course|education|school/.test(text)) who.push("🎓 Students");
+  if (/startup|funding|business|enterprise|revenue|market/.test(text)) who.push("🚀 Founders");
+  if (/phone|app|glasses|video|image|music|game/.test(text)) who.push("📱 Everyone");
+  if (!who.length) who.push("🌐 Everyone");
+  return { impact, hype, who, label: impact >= 75 ? "🔥 Big deal" : impact >= 55 ? "⚡ Notable" : impact >= 38 ? "👀 Worth watching" : "💤 Minor" };
+}
+function impactMiniHTML(a){
+  const { impact, label } = impactOf(a);
+  return `<div class="impact-mini" title="Impact meter"><span>${label}</span>
+    <span class="impact-track"><i style="width:${impact}%"></i></span><b>${impact}</b></div>`;
+}
+function impactHTML(a){
+  const { impact, hype, who, label } = impactOf(a);
+  return `<div class="panel impact-panel"><h3>📈 Impact meter · ${label}</h3>
+    <div class="bar-row"><span>Real impact</span><span class="bar-track"><span class="bar-fill" style="display:block;width:${impact}%"></span></span><span>${impact}</span></div>
+    <div class="bar-row" style="margin-top:9px"><span>Hype level</span><span class="bar-track"><span class="bar-fill hype" style="display:block;width:${hype}%"></span></span><span>${hype}</span></div>
+    <p class="sub" style="margin:12px 0 0">Who should care: <b>${who.join(" · ")}</b></p></div>`;
+}
+
+/* --- 4. Listen (speech) --- */
+function speak(text, label){
+  if (!("speechSynthesis" in window)){ toast("Audio not supported in this browser"); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.02; u.lang = S.hinglish ? "hi-IN" : "en-US";
+  speechSynthesis.speak(u);
+  toast("🎧 Playing " + label + " — tap again to stop");
+  addXP(5, "Listened");
+}
+function listenBriefing(){
+  if (speechSynthesis?.speaking){ speechSynthesis.cancel(); toast("⏸️ Stopped"); return; }
+  const top = [...S.articles].sort((a, b) => b.score - a.score).slice(0, 5);
+  speak("Your AI Pulse daily briefing. " + top.map((a, i) =>
+    `Story ${i + 1}. ${a.title}. ${a.summary || ""}`).join(" ") + " That's your briefing. Stay curious!",
+    "daily briefing");
+}
+
+/* --- 7. On this day in AI --- */
+const HISTORY = [
+  [1950,"Alan Turing publishes the Turing Test paper, 'Computing Machinery and Intelligence'."],
+  [1956,"The Dartmouth Workshop coins the term 'artificial intelligence'."],
+  [1966,"ELIZA, the first chatbot, chats like a psychotherapist at MIT."],
+  [1986,"Backpropagation is popularised, making neural networks trainable."],
+  [1997,"IBM Deep Blue beats chess champion Garry Kasparov."],
+  [2011,"IBM Watson wins Jeopardy! against the show's greatest champions."],
+  [2012,"AlexNet crushes ImageNet and ignites the deep-learning era."],
+  [2014,"GANs are invented — AI learns to create by competing with itself."],
+  [2016,"AlphaGo beats Lee Sedol 4–1, shocking the Go world."],
+  [2017,"'Attention Is All You Need' introduces the Transformer."],
+  [2018,"BERT and GPT-1 show pre-training changes everything."],
+  [2020,"GPT-3 writes essays, code and poetry from a few examples."],
+  [2021,"DALL·E and Codex bring AI art and AI coding mainstream."],
+  [2022,"ChatGPT launches and reaches 100M users faster than any app before."],
+  [2023,"GPT-4, Llama and open-source models explode; AI goes multimodal."],
+  [2024,"AI agents, video generation and reasoning models take centre stage."],
+  [2025,"Reasoning models and agent frameworks move into real products."],
+];
+function historyHTML(){
+  const day = Math.floor(Date.now() / 864e5);
+  const [year, text] = HISTORY[day % HISTORY.length];
+  return `<div class="panel history-card reveal"><span class="tag">🗓️ On this day in AI</span>
+    <h3 style="margin-top:12px">${year}</h3><p class="sub" style="font-size:15.5px;line-height:1.65;margin:0">${esc(text)}</p></div>`;
+}
+
+/* --- home feature strip --- */
+function featureStripHTML(){
+  return `<section class="feature-strip reveal">
+    <a class="feature-tile big" href="#/ask"><span>💬</span><b>${S.hinglish ? "AI Pulse se poochho" : "Ask AI Pulse"}</b>
+      <small>${S.hinglish ? "Aaj ki AI news par koi bhi sawaal" : "Chat with today's live AI news"}</small></a>
+    <a class="feature-tile" href="#/shorts"><span>📱</span><b>Shorts</b><small>Swipe stories, Reels-style</small></a>
+    <button class="feature-tile" data-listen-briefing><span>🎧</span><b>Listen</b><small>2-min audio briefing</small></button>
+    <a class="feature-tile" href="#/models"><span>🏆</span><b>Models</b><small>Leaderboard + compare</small></a>
+  </section>
+  ${historyHTML()}`;
+}
+
+/* --- 1. Ask AI Pulse (answers from the live catalog, with sources) --- */
+const CHAT = store.get("chat", []);
+function askAnswer(q){
+  const words = q.toLowerCase().replace(/[^a-z0-9 ]/g, "").split(/\s+/)
+    .filter(w => w.length > 2 && !"what whats the and for with about today latest news tell show give how why when who".includes(w));
+  const scored = S.articles.map(a => {
+    const text = (a.title + " " + a.summary + " " + a.source).toLowerCase();
+    let s = words.reduce((n, w) => n + (text.includes(w) ? (a.title.toLowerCase().includes(w) ? 3 : 1) : 0), 0);
+    return { a, s: s * 10 + a.score / 12 };
+  }).filter(x => x.s > 12).sort((x, y) => y.s - x.s).slice(0, 4);
+  const top = scored.length ? scored.map(x => x.a)
+    : [...S.articles].sort((a, b) => b.score - a.score).slice(0, 4);
+  const lead = scored.length
+    ? (S.hinglish ? `Live catalog me is par ${top.length} strong stories mili. Seedhi baat ye hai:` :
+       `I found ${top.length} strong live stories on that. Here's the picture:`)
+    : (S.hinglish ? "Is par exact story nahi mili, lekin aaj ki sabse badi headlines ye hain:" :
+       "No exact match in the live feed, so here are today's biggest stories instead:");
+  const bullets = top.map(a => `• ${a.title} (${a.source}, ${timeAgo(a.ts)})`).join("\n");
+  const take = WHY[top[0]?.topic] || "";
+  return { text: `${lead}\n${bullets}\n\n${S.hinglish ? "Matlab" : "Why it matters"}: ${take}`, sources: top.map(a => a.id) };
+}
+function viewAsk(){
+  $("#app").innerHTML = `<section class="ask-wrap">
+    <div class="hero" style="padding:38px 0 10px">
+      <span class="kicker">💬 ASK AI PULSE</span>
+      <h1 style="font-size:clamp(30px,5.5vw,48px)">${S.hinglish ? "Aaj ki AI news se <span class='grad'>kuch bhi poochho</span>" : "Ask today's <span class='grad'>AI news</span> anything"}</h1>
+      <p class="sub">Answers are built live from the ${S.articles.length} stories in your catalog, with sources you can tap.</p>
+    </div>
+    <div class="prompts" style="margin-bottom:18px">
+      ${["What did OpenAI do this week?","Latest AI agents news","Quantum computing breakthroughs","Biggest funding deals","New AI tools to try","AI glasses and VR updates"].map(q =>
+        `<button class="prompt-chip" data-ask="${esc(q)}">${esc(q)}</button>`).join("")}
+    </div>
+    <div class="chat-box" id="chatBox">
+      ${CHAT.length ? CHAT.map(m => chatBubbleHTML(m)).join("") :
+        `<div class="chat-msg ai"><span class="chat-ava">⚡</span><div class="chat-bubble">Hey! I'm scanning ${S.sourcesOk.length || "the"} sources live. Ask me about any company, model or topic — try a suggestion above 👆</div></div>`}
+    </div>
+    <form class="searchbar ask-bar" id="askForm">
+      <span>💬</span><input id="askInput" placeholder="Ask about today's AI news…" autocomplete="off">
+      <button class="btn" type="submit">Ask</button>
+    </form>
+  </section>`;
+  $("#chatBox").scrollTop = 1e6;
+}
+function chatBubbleHTML(m){
+  const sources = (m.sources || []).map(id => S.articles.find(a => a.id === id)).filter(Boolean);
+  return `<div class="chat-msg ${m.role}"><span class="chat-ava">${m.role === "ai" ? "⚡" : "🧑"}</span>
+    <div class="chat-bubble">${esc(m.text).replace(/\n/g, "<br>")}
+    ${sources.length ? `<div class="chat-sources">${sources.map(a =>
+      `<a href="#/article/${a.id}">📰 ${esc(a.title.slice(0, 64))}… <small>${esc(a.source)}</small></a>`).join("")}</div>` : ""}
+    </div></div>`;
+}
+function sendAsk(q){
+  if (!q.trim()) return;
+  CHAT.push({ role: "user", text: q });
+  const box = $("#chatBox");
+  box.insertAdjacentHTML("beforeend", chatBubbleHTML(CHAT[CHAT.length - 1]));
+  box.insertAdjacentHTML("beforeend", `<div class="chat-msg ai" id="typing"><span class="chat-ava">⚡</span><div class="chat-bubble typing"><i></i><i></i><i></i></div></div>`);
+  box.scrollTop = 1e6;
+  setTimeout(() => {
+    document.getElementById("typing")?.remove();
+    const ans = askAnswer(q);
+    CHAT.push({ role: "ai", text: ans.text, sources: ans.sources });
+    store.set("chat", CHAT.slice(-24));
+    box.insertAdjacentHTML("beforeend", chatBubbleHTML(CHAT[CHAT.length - 1]));
+    box.scrollTop = 1e6;
+    addXP(5, "Asked AI Pulse");
+  }, 750);
+}
+
+/* --- 2. Company tracker --- */
+const COMPANIES = [
+  ["openai","OpenAI","🟢","San Francisco","ChatGPT, GPT models, Sora, agents",["openai","chatgpt","gpt-","sora"]],
+  ["anthropic","Anthropic","🟠","San Francisco","Claude models, safety research",["anthropic","claude"]],
+  ["google","Google / DeepMind","🔵","Mountain View · London","Gemini, DeepMind research, AI in Search",["google","gemini","deepmind","alphabet"]],
+  ["meta","Meta","♾️","Menlo Park","Llama open models, AI glasses, Reality Labs",["meta","llama","facebook","instagram","ray-ban"]],
+  ["microsoft","Microsoft","🪟","Seattle","Copilot, Azure AI, OpenAI partnership",["microsoft","copilot","azure"]],
+  ["nvidia","NVIDIA","🟩","Santa Clara","GPUs and the AI compute empire",["nvidia","blackwell","cuda"]],
+  ["apple","Apple","🍎","Cupertino","Apple Intelligence, on-device AI",["apple","iphone","siri"]],
+  ["amazon","Amazon / AWS","🟧","Seattle","Bedrock, Alexa, AI cloud",["amazon","aws","bedrock","alexa"]],
+  ["xai","xAI","𝕏","Austin","Grok models",["xai","grok","elon"]],
+  ["mistral","Mistral AI","🇫🇷","Paris","Open European models",["mistral"]],
+  ["huggingface","Hugging Face","🤗","New York · Paris","Open models, datasets, Spaces",["hugging face","huggingface"]],
+  ["deepseek","DeepSeek","🐋","Hangzhou","Open reasoning models",["deepseek"]],
+];
+const companyStories = c => S.articles.filter(a =>
+  c[5].some(k => (a.title + " " + a.summary + " " + a.source).toLowerCase().includes(k)));
+function followBtnHTML(key, label){
+  const on = S.follows.has(key);
+  return `<button class="btn ${on ? "" : "ghost"} follow-btn" data-follow="${esc(key)}">${on ? "🔔 Following" : "＋ Follow " + esc(label)}</button>`;
+}
+function companiesHTML(){
+  return `<div class="section-head"><div><h2>🏢 Company tracker</h2>
+    <p>Every AI giant, its live story count and momentum. Tap to open its page.</p></div></div>
+  <div class="topic-grid">${COMPANIES.map(c => {
+    const stories = companyStories(c);
+    const momentum = stories.filter(a => Date.now() - a.ts < 864e5).length;
+    return `<a class="topic-card company-card" href="#/company/${c[0]}">
+      <span class="ico">${c[2]}</span><h3>${esc(c[1])}</h3><p>${esc(c[4])}<br><small>📍 ${esc(c[3])}</small></p>
+      <span class="count">${stories.length} live stories · ${momentum} today ${momentum >= 4 ? "🔥" : ""}</span></a>`;
+  }).join("")}</div>`;
+}
+function viewCompany(slug){
+  const c = COMPANIES.find(x => x[0] === slug) || COMPANIES[0];
+  const stories = companyStories(c).sort((a, b) => b.ts - a.ts);
+  const today = stories.filter(a => Date.now() - a.ts < 864e5).length;
+  $("#app").innerHTML = `<section class="hero" style="padding-bottom:8px">
+    <span class="kicker">${c[2]} COMPANY TRACKER · 📍 ${esc(c[3])}</span>
+    <h1>${esc(c[1])}</h1><p class="sub">${esc(c[4])}</p>
+    <div class="hero-stats">
+      <div class="hstat"><b>${stories.length}</b><span>live stories</span></div>
+      <div class="hstat"><b>${today}</b><span>last 24 hours</span></div>
+      <div class="hstat"><b>${stories.length ? Math.round(stories.reduce((n, a) => n + impactOf(a).impact, 0) / stories.length) : 0}</b><span>avg impact</span></div>
+    </div>
+    <div style="margin-top:22px">${followBtnHTML("company:" + c[0], c[1])}
+      <a class="btn ghost" href="#/ask" style="margin-left:8px">💬 Ask about ${esc(c[1])}</a></div>
+  </section>
+  <div class="section-head"><div><h2>📰 Latest ${esc(c[1])} stories</h2><p>Newest first, from the live wire.</p></div></div>
+  ${stories.length ? `<div class="grid">${stories.slice(0, 18).map((a, i) => cardHTML(a, i)).join("")}</div>`
+    : `<div class="empty"><div class="big">🛰️</div><h3>Quiet right now</h3><p>Follow ${esc(c[1])} and the live wire will alert you when news lands.</p></div>`}`;
+}
+
+/* --- 3. Shorts swipe mode --- */
+function viewShorts(){
+  const list = [...S.articles].sort((a, b) => b.score - a.score).slice(0, 40);
+  $("#app").innerHTML = `<div class="shorts-head"><b>📱 AI Shorts</b><span>Swipe / scroll · one story at a time</span></div>
+  <div class="shorts" id="shortsBox">${list.map((a, i) => {
+    const t = topicById(a.topic), imp = impactOf(a);
+    return `<article class="short" style="background:linear-gradient(165deg,${t.color}40,var(--bg2) 62%)">
+      ${a.image ? `<img class="short-bg" src="${esc(a.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+      <div class="short-inner">
+        <div class="meta"><span class="tag">${t.icon} ${esc(t.name)}</span><span>${esc(a.source)} · ${timeAgo(a.ts)}</span>
+          <span class="hot">${imp.label} ${imp.impact}</span></div>
+        <h2>${esc(a.title)}</h2>
+        ${a.summary ? `<p>${esc(a.summary.slice(0, 260))}</p>` : ""}
+        <div class="short-actions">
+          <button class="mini-btn ${S.liked.has(a.id) ? "on" : ""}" data-act="like" data-id="${a.id}">❤️</button>
+          <button class="mini-btn ${S.saved.has(a.id) ? "on" : ""}" data-act="save" data-id="${a.id}">🔖</button>
+          <button class="mini-btn" data-act="share" data-id="${a.id}">↗</button>
+          <a class="btn" href="#/article/${a.id}">Read full story →</a>
+        </div>
+        <small class="muted">${i + 1} / ${list.length} · swipe up for next ⬆️</small>
+      </div></article>`;
+  }).join("")}</div>`;
+}
+
+/* --- 6. Model leaderboard + compare --- */
+const MODELS = [
+  ["GPT (OpenAI)", 96, 95, 72, 55, "Flagship reasoning + agents"],
+  ["Claude (Anthropic)", 95, 96, 68, 58, "Coding + long documents"],
+  ["Gemini (Google)", 94, 90, 80, 70, "Multimodal + huge context"],
+  ["Grok (xAI)", 90, 86, 78, 66, "Real-time X data"],
+  ["Llama (Meta, open)", 86, 84, 88, 95, "Open weights, run anywhere"],
+  ["DeepSeek (open)", 89, 88, 82, 97, "Open reasoning, very cheap"],
+  ["Qwen (Alibaba, open)", 87, 85, 85, 94, "Strong open multilingual"],
+  ["Mistral (open)", 84, 82, 90, 92, "Fast, efficient, European"],
+];
+function modelBars(m){
+  return [["🧠 Reasoning", m[1]], ["💻 Coding", m[2]], ["⚡ Speed", m[3]], ["💸 Value", m[4]]].map(([label, v]) =>
+    `<div class="bar-row"><span>${label}</span><span class="bar-track"><span class="bar-fill" style="display:block;width:${v}%"></span></span><span>${v}</span></div>`).join("");
+}
+function viewModels(){
+  $("#app").innerHTML = `<section class="hero" style="padding-bottom:6px">
+    <span class="kicker">🏆 MODEL LEADERBOARD</span>
+    <h1>Which model is <span class="grad">winning?</span></h1>
+    <p class="sub">Pulse ratings are editorial scores for quick comparison. Live trending open models below come straight from Hugging Face.</p>
+  </section>
+  <div class="panel"><h3>⚖️ Compare two models</h3><p class="sub">Pick any two — bars update instantly.</p>
+    <div class="compare-picks">
+      <select id="modelA">${MODELS.map((m, i) => `<option value="${i}">${esc(m[0])}</option>`).join("")}</select>
+      <b>VS</b>
+      <select id="modelB">${MODELS.map((m, i) => `<option value="${i}" ${i === 1 ? "selected" : ""}>${esc(m[0])}</option>`).join("")}</select>
+    </div>
+    <div class="two-col" id="compareBox"></div>
+  </div>
+  <div class="section-head"><div><h2>🏆 Leaderboard</h2><p>Ranked by overall Pulse rating.</p></div></div>
+  <div class="panel">${[...MODELS].sort((a, b) => (b[1] + b[2]) - (a[1] + a[2])).map((m, i) =>
+    `<div class="live-row" style="grid-template-columns:44px 1fr auto;padding:13px 12px">
+      <b>${["🥇","🥈","🥉"][i] || "#" + (i + 1)}</b>
+      <span><b>${esc(m[0])}</b><br><small class="muted">${esc(m[5])}</small></span>
+      <b>${Math.round((m[1] + m[2] + m[3] + m[4]) / 4)}</b></div>`).join("")}</div>
+  <div class="section-head"><div><h2>🤗 Trending open models, live</h2><p>From Hugging Face, refreshed on open.</p></div></div>
+  <div class="grid" id="hfModels"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+  const paint = () => {
+    const a = MODELS[+$("#modelA").value], b = MODELS[+$("#modelB").value];
+    $("#compareBox").innerHTML = [a, b].map(m =>
+      `<div class="panel" style="margin:0"><h3>${esc(m[0])}</h3><p class="sub">${esc(m[5])}</p>${modelBars(m)}</div>`).join("");
+  };
+  $("#modelA").onchange = paint; $("#modelB").onchange = paint; paint();
+  fetchJSON("https://huggingface.co/api/models?sort=trendingScore&direction=-1&limit=9")
+    .then(list => {
+      const box = $("#hfModels"); if (!box) return;
+      box.innerHTML = list.map(m => `<a class="card" href="https://huggingface.co/${esc(m.id)}" target="_blank" rel="noopener">
+        <div class="card-body"><span class="tag">🤗 ${esc(m.pipeline_tag || "model")}</span>
+        <h3>${esc(m.id)}</h3>
+        <div class="meta"><span>⬇️ ${(m.downloads || 0).toLocaleString()} downloads</span><span>❤️ ${m.likes || 0}</span></div>
+        <span class="read-link">Open on Hugging Face ↗</span></div></a>`).join("");
+    })
+    .catch(() => { const box = $("#hfModels"); if (box) box.innerHTML = "<p class='muted'>Hugging Face unreachable right now — hit refresh.</p>"; });
+}
+
+/* --- 5. Follow + alerts --- */
+function checkAlerts(fresh){
+  if (!S.follows.size) return;
+  for (const a of fresh){
+    const text = (a.title + " " + a.summary).toLowerCase();
+    const hit = [...S.follows].find(f =>
+      f.startsWith("topic:") ? a.topic === f.slice(6) :
+      f.startsWith("company:") ? (COMPANIES.find(c => c[0] === f.slice(8))?.[5] || []).some(k => text.includes(k)) : false);
+    if (!hit) continue;
+    S.alerts.unshift({ title: a.title, id: a.id, when: Date.now(), why: hit });
+    toast("🔔 Alert: " + a.title.slice(0, 70) + "…");
+    if ("Notification" in window && Notification.permission === "granted")
+      new Notification("⚡ AI Pulse alert", { body: a.title });
+  }
+  persistFollows();
+}
+function alertsHTML(){
+  return `<div class="panel" style="margin:26px 0"><h3>🔔 Follows & alerts</h3>
+    <p class="sub">Follow topics or companies — the live wire alerts you the second matching news lands.</p>
+    <div class="chips" style="justify-content:flex-start;margin:10px 0">
+      ${TOPICS.slice(1).map(t => `<button class="chip ${S.follows.has("topic:" + t.id) ? "active" : ""}" data-follow="topic:${t.id}">${t.icon} ${esc(t.name)}</button>`).join("")}
+    </div>
+    <button class="btn ghost" data-notify>🔔 Enable browser notifications</button>
+    ${S.alerts.length ? `<div style="margin-top:16px">${S.alerts.slice(0, 6).map(al =>
+      `<a class="brief-item" href="#/article/${al.id}"><span class="brief-num">🔔</span>
+       <span><h4>${esc(al.title)}</h4><span class="meta">${timeAgo(al.when)} · matched ${esc(al.why)}</span></span></a>`).join("")}</div>`
+      : `<p class="muted" style="margin-top:14px">No alerts yet — follow something above and keep the tab open.</p>`}
+  </div>`;
+}
+
+/* --- 9. Badges + share card --- */
+function badges(){
+  const streak = +document.getElementById("streakNum").textContent || 1;
+  return [
+    ["🌱","First steps", S.read.size >= 1], ["📚","Bookworm", S.read.size >= 10],
+    ["🔥","On fire", streak >= 3], ["⭐","XP hunter", S.xp >= 200],
+    ["🔖","Collector", S.saved.size >= 5], ["❤️","Curator", S.liked.size >= 5],
+    ["🧩","Quiz ace", store.get("quizDay", -1) === Math.floor(Date.now() / 864e5)],
+    ["🏆","Level 3+", levelInfo().level >= 3],
+  ];
+}
+function profileHTML(){
+  const lvl = levelInfo();
+  return `<div class="panel" style="margin-top:28px"><div class="level-ring">
+      <div class="ring" style="--p:${lvl.pct}%"><span>Lv ${lvl.level}</span></div>
+      <div><h3 style="margin:0">⭐ ${S.xp} XP · 🔥 streak · ${S.read.size} read · ${S.saved.size} saved</h3>
+      <p class="sub" style="margin:4px 0 0">${lvl.toNext} XP to level ${lvl.level + 1}</p></div>
+      <button class="btn" data-share-card style="margin-left:auto">📸 Share my card</button>
+    </div>
+    <div class="badge-grid">${badges().map(([icon, name, got]) =>
+      `<div class="badge ${got ? "got" : ""}"><span>${icon}</span><small>${name}</small></div>`).join("")}</div>
+  </div>
+  ${alertsHTML()}`;
+}
+async function shareCard(){
+  const c = document.createElement("canvas"); c.width = 1080; c.height = 1080;
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 1080, 1080);
+  g.addColorStop(0, "#7c5cff"); g.addColorStop(1, "#00d4ff");
+  x.fillStyle = "#070b16"; x.fillRect(0, 0, 1080, 1080);
+  x.fillStyle = g; x.beginPath(); x.roundRect(60, 60, 960, 960, 48); x.fill();
+  x.fillStyle = "rgba(7,11,22,.88)"; x.beginPath(); x.roundRect(84, 84, 912, 912, 40); x.fill();
+  x.textAlign = "center"; x.fillStyle = "#fff";
+  x.font = "800 92px Inter, sans-serif"; x.fillText("⚡ AI Pulse", 540, 300);
+  x.font = "700 54px Inter, sans-serif";
+  x.fillText(`Level ${levelInfo().level} · ${S.xp} XP`, 540, 450);
+  x.font = "500 46px Inter, sans-serif"; x.fillStyle = "#c9d4ff";
+  x.fillText(`${S.read.size} stories read · ${S.saved.size} saved`, 540, 560);
+  x.fillText(badges().filter(b => b[2]).map(b => b[0]).join(" ") || "🌱", 540, 680);
+  x.font = "600 40px Inter, sans-serif"; x.fillStyle = "#8fa3d9";
+  x.fillText("aryangulati.github.io/ai-pulse", 540, 860);
+  const blob = await new Promise(r => c.toBlob(r, "image/png"));
+  const file = new File([blob], "ai-pulse-card.png", { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: "My AI Pulse card" }).catch(() => {});
+  else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "ai-pulse-card.png"; a.click(); toast("📸 Card downloaded — share it anywhere!"); }
+}
+
+/* --- 8. Hinglish explainer --- */
+function hinglishExplain(a){
+  const t = topicById(a.topic);
+  const company = COMPANIES.find(c => c[5].some(k => (a.title + a.summary).toLowerCase().includes(k)));
+  return `Seedhi baat ye hai bhai/behen 😄 — ye <b>${esc(t.name)}</b> ki khabar hai${company ? `, aur isme <b>${esc(company[1])}</b> ka bada role hai` : ""}. ` +
+    `Headline bol rahi hai: "<i>${esc(a.title)}</i>". ` +
+    `${a.summary ? `Short me: ${esc(a.summary.slice(0, 220))}… ` : ""}` +
+    `Matlab simple hai — ${esc(WHY[a.topic] || WHY.research)} ` +
+    `Impact meter bol raha hai <b>${impactOf(a).impact}/100</b>, toh ${impactOf(a).impact >= 55 ? "ye wali khabar seriously lene layak hai 🔥" : "abhi bas nazar rakho, zyada tension nahi 👀"}.`;
+}
+
+/* --- feature event wiring --- */
+document.addEventListener("click", e => {
+  const ask = e.target.closest("[data-ask]");
+  if (ask){ sendAsk(ask.dataset.ask); return; }
+  if (e.target.closest("[data-listen-briefing]")){ listenBriefing(); return; }
+  const listen = e.target.closest("[data-listen]");
+  if (listen){
+    if (speechSynthesis?.speaking){ speechSynthesis.cancel(); toast("⏸️ Stopped"); return; }
+    const a = S.articles.find(x => x.id === listen.dataset.listen);
+    if (a) speak(`${a.title}. ${a.summary || ""} Why it matters: ${WHY[a.topic] || ""}`, "story");
+    return;
+  }
+  const hin = e.target.closest("[data-hinglish]");
+  if (hin){
+    const a = S.articles.find(x => x.id === hin.dataset.hinglish);
+    const box = $("#hinglishBox");
+    if (a && box){ box.innerHTML = `<div class="why"><h3>🇮🇳 Hinglish me samjho</h3><p>${hinglishExplain(a)}</p></div>`;
+      box.scrollIntoView({ behavior: "smooth", block: "center" }); addXP(3, "Hinglish mode"); }
+    return;
+  }
+  const fol = e.target.closest("[data-follow]");
+  if (fol){
+    const key = fol.dataset.follow;
+    if (S.follows.has(key)){ S.follows.delete(key); toast("Unfollowed"); }
+    else { S.follows.add(key); toast("🔔 Following — live wire will alert you"); }
+    persistFollows(); route(); return;
+  }
+  if (e.target.closest("[data-notify]")){
+    if (!("Notification" in window)) toast("Notifications not supported here");
+    else Notification.requestPermission().then(p => toast(p === "granted" ? "🔔 Notifications on!" : "Notifications blocked in browser settings"));
+    return;
+  }
+  if (e.target.closest("[data-share-card]")){ shareCard(); return; }
+});
+document.addEventListener("submit", e => {
+  if (e.target.id === "askForm"){
+    e.preventDefault();
+    const input = $("#askInput"); sendAsk(input.value); input.value = "";
+  }
+});
+$("#langBtn").onclick = () => {
+  S.hinglish = !S.hinglish; store.set("hinglish", S.hinglish);
+  toast(S.hinglish ? "🇮🇳 Hinglish mode ON — seedhi baat, no bakwaas!" : "🇬🇧 English mode ON");
+  route();
+};
 
 /* boot (after globe + live wire definitions) */
 persist();

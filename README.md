@@ -26,6 +26,19 @@ startups and tools.
 - **Search & filters** — instant search (`/` shortcut), topic chips with live
   counts, and Trending / Latest / For You sorting.
 
+## 🎁 The 10-feature pack
+
+1. **💬 Ask AI Pulse** — chat over today's live catalog, answers with tappable sources
+2. **🏢 Company tracker** — OpenAI, Anthropic, Google, Meta, NVIDIA, Apple, Amazon, xAI, Mistral, Hugging Face, DeepSeek, Microsoft: live counts, momentum, timelines
+3. **📱 Shorts mode** — full-screen vertical swipe stories
+4. **🎧 Listen** — audio daily briefing + per-story narration (Web Speech)
+5. **🔔 Follow & alerts** — follow topics/companies; live wire alerts + browser notifications
+6. **🏆 Model leaderboard** — compare any two models + live trending open models from Hugging Face
+7. **🗓️ On this day in AI** — a daily history card, 1950 → today
+8. **🇮🇳 Hinglish mode** — toggle + "Hinglish me samjho" explainer on every story
+9. **🎖️ Badges + share card** — earn badges, export a shareable PNG profile card
+10. **📈 Impact meter** — real impact vs hype, and who should care, on every story
+
 ## 🔁 Built for retention
 
 - **Daily briefing** — the 5 stories everyone will talk about today
