@@ -39,6 +39,7 @@ function persist(){
   store.set("xp", S.xp); store.set("font", S.font);
   document.getElementById("savedCount").textContent = S.saved.size;
   document.getElementById("xpNum").textContent = S.xp;
+  if (typeof scheduleSync === "function") scheduleSync();
 }
 function addXP(n, why){
   S.xp += n; persist();
@@ -790,7 +791,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=8").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=9").catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -1545,7 +1546,129 @@ document.addEventListener("submit", e => {
   }
 });
 
+
+/* --- Google sign-in (Firebase Auth) + cloud sync (Firestore) --- */
+let fbUser = null, fbDb = null, syncTimer = null;
+function paintAuth(){
+  const btn = $("#authBtn"); if (!btn) return;
+  if (fbUser){
+    btn.innerHTML = fbUser.photoURL
+      ? `<img class="auth-ava" src="${esc(fbUser.photoURL)}" alt=""> ${esc((fbUser.displayName || "Me").split(" ")[0])}`
+      : `👤 ${esc((fbUser.displayName || "Me").split(" ")[0])}`;
+  } else btn.textContent = "👤 Sign in";
+}
+function authModalHTML(){
+  if (!window.FIREBASE_CONFIG) return `
+    <span class="tag">👤 Google sign-in</span>
+    <h3>One setup step left</h3>
+    <p class="sub">Google sign-in is built into AI Pulse — it just needs your free Firebase project connected (5 minutes, one time):</p>
+    <ol class="auth-steps">
+      <li>Open <b>console.firebase.google.com</b> → <b>Add project</b> → name it <b>ai-pulse</b></li>
+      <li><b>Authentication</b> → Get started → enable <b>Google</b></li>
+      <li>Authentication → Settings → Authorized domains → add <b>aryangulati.github.io</b></li>
+      <li><b>Firestore Database</b> → Create database (production mode)</li>
+      <li>Project settings ⚙️ → Your apps → <b>Web app</b> → copy the config</li>
+      <li>Paste that config to Muse in chat — it goes into <code>firebase-config.js</code> and sign-in goes live</li>
+    </ol>
+    <p class="sub">Until then everything still works — your XP, saves and follows stay on this device.</p>`;
+  if (fbUser) return `
+    <span class="tag">✅ Signed in</span>
+    <div class="auth-user">${fbUser.photoURL ? `<img class="auth-ava big" src="${esc(fbUser.photoURL)}" alt="">` : "👤"}
+      <div><b>${esc(fbUser.displayName || "")}</b><small>${esc(fbUser.email || "")}</small></div></div>
+    <p class="sub">☁️ XP, saved stories, likes, follows and taste sync to your account automatically.</p>
+    <button class="btn ghost" id="signOutBtn" style="width:100%">Sign out</button>`;
+  return `
+    <span class="tag">👤 Welcome to AI Pulse</span>
+    <h3>Sign in to sync everything</h3>
+    <p class="sub">Your XP, streak, saved stories, follows and For You taste — on every device.</p>
+    <button class="btn google-btn" id="googleBtn">
+      <span class="g-logo">G</span> Continue with Google</button>
+    <p class="sub" style="text-align:center;margin-top:14px">Free forever · no password to remember</p>`;
+}
+function openAuth(){
+  $("#authBody").innerHTML = authModalHTML();
+  $("#authModal").hidden = false;
+  const g = $("#googleBtn"); if (g) g.onclick = signInGoogle;
+  const o = $("#signOutBtn"); if (o) o.onclick = async () => {
+    await firebase.auth().signOut(); $("#authModal").hidden = true; toast("Signed out — see you soon 👋");
+  };
+}
+$("#authBtn").onclick = openAuth;
+$("#authClose").onclick = () => $("#authModal").hidden = true;
+$("#authModal").addEventListener("click", e => { if (e.target.id === "authModal") e.target.hidden = true; });
+
+function loadScript(src){
+  return new Promise((res, rej) => {
+    const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = rej;
+    document.head.appendChild(el);
+  });
+}
+async function initAuth(){
+  paintAuth();
+  if (!window.FIREBASE_CONFIG) return;
+  try {
+    const v = "10.14.1";
+    await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js`);
+    await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-auth-compat.js`);
+    await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-compat.js`);
+    firebase.initializeApp(window.FIREBASE_CONFIG);
+    fbDb = firebase.firestore();
+    firebase.auth().onAuthStateChanged(async user => {
+      fbUser = user; paintAuth();
+      if (user){ toast(`👋 Welcome, ${(user.displayName || "").split(" ")[0]}! Syncing…`); await pullSync(); }
+    });
+  } catch (e) { console.warn("Firebase init failed", e); }
+}
+async function signInGoogle(){
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    await firebase.auth().signInWithPopup(provider);
+    $("#authModal").hidden = true;
+  } catch (e) {
+    if (e.code === "auth/popup-blocked" || e.code === "auth/cancelled-popup-request")
+      firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+    else toast("Sign-in failed: " + (e.message || e.code));
+  }
+}
+function scheduleSync(){
+  if (!fbUser || !fbDb) return;
+  clearTimeout(syncTimer); syncTimer = setTimeout(pushSync, 2000);
+}
+async function pushSync(){
+  if (!fbUser || !fbDb) return;
+  try {
+    await fbDb.collection("users").doc(fbUser.uid).set({
+      name: fbUser.displayName, email: fbUser.email, xp: S.xp,
+      saved: [...S.saved], liked: [...S.liked], read: [...S.read].slice(-300),
+      follows: [...S.follows], affinity: S.affinity,
+      visitDays: store.get("visitDays", []), updatedAt: Date.now(),
+    }, { merge: true });
+  } catch (e) { console.warn("sync push failed", e); }
+}
+async function pullSync(){
+  if (!fbUser || !fbDb) return;
+  try {
+    const doc = await fbDb.collection("users").doc(fbUser.uid).get();
+    if (doc.exists){
+      const d = doc.data();
+      S.xp = Math.max(S.xp, d.xp || 0);
+      (d.saved || []).forEach(x => S.saved.add(x));
+      (d.liked || []).forEach(x => S.liked.add(x));
+      (d.read || []).forEach(x => S.read.add(x));
+      (d.follows || []).forEach(x => S.follows.add(x));
+      for (const [k, v] of Object.entries(d.affinity || {}))
+        S.affinity[k] = Math.max(S.affinity[k] || 0, v);
+      const days = [...new Set([...store.get("visitDays", []), ...(d.visitDays || [])])];
+      store.set("visitDays", days);
+      persist(); persistFollows(); route();
+      toast("☁️ Synced with your account");
+    }
+    pushSync();
+  } catch (e) { console.warn("sync pull failed", e); }
+}
+
 /* boot (after globe + live wire definitions) */
 persist();
 route();          // instant shell + skeletons
 loadNews();       // then live stories stream in, live wire keeps checking every 12s
+initAuth();       // Google sign-in (activates when firebase-config.js is filled)
