@@ -797,7 +797,7 @@ function route(){
   const gated = !!window.FIREBASE_CONFIG && (!authReady || !fbUser);
   const onboarding = !!fbUser && !store.get("onboarded", false);
   document.body.classList.toggle("gated", gated || onboarding);
-  if (window.FIREBASE_CONFIG && !authReady){ viewSplash(); return; }
+  if (window.FIREBASE_CONFIG && !authReady && store.get("wasSignedIn", false)){ viewSplash(); return; }
   if (window.FIREBASE_CONFIG && !fbUser){ viewWelcome(); initReveal(); return; }
   if (onboarding){ viewOnboarding(); initReveal(); return; }
   const hash = location.hash || "#/";
@@ -918,7 +918,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=16").then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=17").then(r => r.update()).catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -1732,16 +1732,18 @@ function loadScript(src){
 async function initAuth(){
   paintAuth();
   if (!window.FIREBASE_CONFIG){ authReady = true; return; }
-  setTimeout(() => { if (!authReady){ authReady = true; route(); } }, 8000);
+  setTimeout(() => { if (!authReady){ authReady = true; route(); } }, 5000);
   try {
     const v = "10.14.1";
     await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js`);
-    await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-auth-compat.js`);
-    await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-compat.js`);
+    await Promise.all([
+      loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-auth-compat.js`),
+      loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore-compat.js`),
+    ]);
     firebase.initializeApp(window.FIREBASE_CONFIG);
     fbDb = firebase.firestore();
     firebase.auth().onAuthStateChanged(async user => {
-      fbUser = user; authReady = true; paintAuth();
+      fbUser = user; authReady = true; store.set("wasSignedIn", !!user); paintAuth();
       if (user){ toast(`👋 Welcome, ${(user.displayName || "").split(" ")[0]}! Syncing…`); await pullSync(); }
       route();
     });

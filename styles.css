@@ -762,3 +762,11 @@ body.gated #toTop, body.gated #newStoriesBtn, body.gated .topnav{display:none !i
   .g5{top:auto;bottom:196px;left:2%}
   .g6{bottom:224px}
 }
+
+/* ===== gate chrome + toast fix ===== */
+body.gated .bottomnav, body.gated .mainnav, body.gated .ticker-wrap,
+body.gated footer, body.gated #streakChip, body.gated #xpChip,
+body.gated #langBtn, body.gated #themeBtn, body.gated #refreshBtn{display:none !important}
+body.gated{padding-bottom:0}
+#toast{opacity:0;visibility:hidden}
+#toast.show{opacity:1;visibility:visible}
