@@ -671,8 +671,126 @@ function renderTicker(){
   const html = top.map(a => `<a href="#/article/${a.id}">${topicById(a.topic).icon} ${esc(a.title)}</a>`).join("");
   $("#tickerTrack").innerHTML = html + html; // duplicated for a seamless loop
 }
+
+/* --- welcome (signed-out) + onboarding (first login) --- */
+function viewSplash(){
+  app.innerHTML = `<section class="splash"><span class="splash-logo">⚡</span>
+    <h1>AI <span class="grad">Pulse</span></h1><p>Warming up the live wire…</p>
+    <span class="splash-bar"><i></i></span></section>`;
+}
+const WELCOME_FEATURES = [
+  ["🌍","Live globe newsroom","Watch stories being fetched from OpenAI, Google, NVIDIA, Meta & labs worldwide — updating every 12 seconds."],
+  ["💬","Ask AI Pulse","10 chat types — General, Gen AI, Agents, Quantum, Hinglish… Answers from today's live news, with sources."],
+  ["📱","Shorts mode","Swipe through AI news like Reels. One story, one swipe, zero doom-scroll."],
+  ["🏢","Company tracker","OpenAI, Anthropic, xAI, DeepSeek + 8 more — follow them, get alerted on big moves."],
+  ["🏆","Model leaderboard","GPT vs Claude vs Gemini vs Grok — compare any two, plus live trending open models."],
+  ["🇮🇳","Hinglish mode","Seedhi baat, Hinglish me. Every story explained simply, plus listen-to-briefing audio."],
+  ["🔥","Streaks, XP & badges","Daily quiz, levels and shareable cards — reading AI news that feels like a game."],
+  ["🎯","For You feed","It learns your taste from what you read, like and save. Your pulse, your feed."],
+];
+function viewWelcome(){
+  const top = [...S.articles].sort((a, b) => b.score - a.score).slice(0, 3);
+  app.innerHTML = `
+  <section class="welcome-hero reveal">
+    <span class="tag">⚡ Live AI news · updated every 12 seconds</span>
+    <h1>The AI world,<br><span class="grad">on your pulse.</span></h1>
+    <p class="welcome-sub">GenAI, LLM agents, quantum, AI + VR, chips, robotics — every big story from
+      20+ sources and the official blogs of OpenAI, Google, Microsoft, NVIDIA, Meta, Anthropic & Apple,
+      in one beautiful catalog.</p>
+    <button class="btn google-btn welcome-cta" id="welcomeGoogle">
+      <span class="g-logo">G</span> Continue with Google — it's free</button>
+    <p class="welcome-note">One tap · no password · your XP, saves & follows sync everywhere</p>
+    <div class="welcome-stats">
+      <div><b>${S.articles.length || "200+"}</b><small>stories live now</small></div>
+      <div><b>12</b><small>topic universes</small></div>
+      <div><b>12s</b><small>live-wire checks</small></div>
+      <div><b>10</b><small>chat types</small></div>
+    </div>
+  </section>
+  ${top.length ? `<section class="panel reveal"><div class="panel-head"><h2>🔥 Happening right now</h2>
+    <span class="tag">Sign in to read</span></div>
+    <div class="teaser-list">${top.map(a => `
+      <button class="teaser" data-welcome-lock>
+        <span class="teaser-ic">${topicOf(a.topic).icon}</span>
+        <span class="teaser-main"><b>${esc(a.title)}</b><small>${esc(a.source)} · ${ago(a.time)} · impact ${impactOf(a).score}/100</small></span>
+        <span class="teaser-lock">🔒</span></button>`).join("")}</div></section>` : ""}
+  <section class="reveal"><div class="panel-head" style="margin:8px 2px 14px"><h2>✨ What you unlock</h2></div>
+    <div class="welcome-grid">${WELCOME_FEATURES.map(([ic, t, d]) => `
+      <article class="welcome-card"><span>${ic}</span><h3>${t}</h3><p>${d}</p></article>`).join("")}</div>
+  </section>
+  <section class="welcome-final reveal">
+    <h2>Your first briefing is <span class="grad">waiting.</span></h2>
+    <p>Join free, pick your topics, and AI Pulse builds your feed in 30 seconds.</p>
+    <button class="btn google-btn welcome-cta" data-welcome-google>
+      <span class="g-logo">G</span> Start with Google</button>
+  </section>`;
+}
+let obStep = 1; const obTopics = new Set(), obCompanies = new Set();
+function viewOnboarding(){
+  const first = (fbUser?.displayName || "there").split(" ")[0];
+  const dots = [1, 2, 3].map(i => `<i class="${i <= obStep ? "on" : ""}"></i>`).join("");
+  let body = "";
+  if (obStep === 1) body = `
+    <h2>What excites you, ${esc(first)}?</h2>
+    <p class="sub">Pick your topics — your For You feed and alerts start here. (Pick at least 1)</p>
+    <div class="ob-grid">${TOPICS.map(t => `
+      <button class="ob-chip ${obTopics.has(t.id) ? "sel" : ""}" data-ob-topic="${t.id}">
+        <span>${t.icon}</span>${t.name}</button>`).join("")}</div>`;
+  else if (obStep === 2) body = `
+    <h2>Follow the giants 🏢</h2>
+    <p class="sub">Get alerted when they ship something big. Optional — skip if you like.</p>
+    <div class="ob-grid">${COMPANIES.map(c => `
+      <button class="ob-chip ${obCompanies.has(c.slug) ? "sel" : ""}" data-ob-company="${c.slug}">
+        <span>${c.icon}</span>${c.name}</button>`).join("")}</div>`;
+  else body = `
+    <h2>Almost there 🎉</h2>
+    <p class="sub">Turn on alerts so big stories in your topics find you first.</p>
+    <label class="ob-alert"><input type="checkbox" id="obAlerts" checked>
+      <span><b>🔔 Breaking alerts</b><small>Toast + notification when followed topics/companies move</small></span></label>
+    <label class="ob-alert"><input type="checkbox" id="obHinglish" ${S.hinglish ? "checked" : ""}>
+      <span><b>🇮🇳 Hinglish mode</b><small>Explanations in Hinglish, seedhi baat style</small></span></label>
+    <div class="ob-bonus">🎁 Welcome bonus: <b>+50 XP</b> when you finish</div>`;
+  app.innerHTML = `<section class="onboard reveal">
+    <span class="tag">👋 Welcome to AI Pulse · Step ${obStep} of 3</span>
+    <div class="ob-dots">${dots}</div>${body}
+    <div class="ob-actions">
+      ${obStep > 1 ? `<button class="btn ghost" id="obBack">← Back</button>` : `<button class="btn ghost" id="obSkip">Skip setup</button>`}
+      ${obStep < 3
+        ? `<button class="btn" id="obNext" ${obStep === 1 && !obTopics.size ? "disabled" : ""}>Continue →</button>`
+        : `<button class="btn" id="obFinish">🚀 Enter AI Pulse</button>`}
+    </div></section>`;
+}
+function finishOnboarding(){
+  obTopics.forEach(id => { S.follows.add("topic:" + id); bumpAffinity(id, 5); });
+  obCompanies.forEach(slug => S.follows.add("company:" + slug));
+  if ($("#obHinglish")?.checked && !S.hinglish){ S.hinglish = true; }
+  store.set("onboarded", true); persist(); persistFollows();
+  addXP(50, "Welcome bonus 🎁");
+  if ($("#obAlerts")?.checked && "Notification" in window && Notification.permission === "default")
+    Notification.requestPermission().catch(() => {});
+  obStep = 1; location.hash = "#/"; route();
+  toast("🎉 You're in! Your feed is personalised");
+}
+document.addEventListener("click", e => {
+  if (e.target.closest("#welcomeGoogle, [data-welcome-google], [data-welcome-lock]")){ signInGoogle(); return; }
+  const ot = e.target.closest("[data-ob-topic]");
+  if (ot){ obTopics.has(ot.dataset.obTopic) ? obTopics.delete(ot.dataset.obTopic) : obTopics.add(ot.dataset.obTopic); viewOnboarding(); return; }
+  const oc = e.target.closest("[data-ob-company]");
+  if (oc){ obCompanies.has(oc.dataset.obCompany) ? obCompanies.delete(oc.dataset.obCompany) : obCompanies.add(oc.dataset.obCompany); viewOnboarding(); return; }
+  if (e.target.id === "obNext"){ obStep = Math.min(3, obStep + 1); viewOnboarding(); window.scrollTo({ top: 0 }); return; }
+  if (e.target.id === "obBack"){ obStep = Math.max(1, obStep - 1); viewOnboarding(); return; }
+  if (e.target.id === "obSkip"){ finishOnboarding(); return; }
+  if (e.target.id === "obFinish"){ finishOnboarding(); return; }
+});
+
 function route(){
   cancelGlobe();
+  const gated = !!window.FIREBASE_CONFIG && (!authReady || !fbUser);
+  const onboarding = !!fbUser && !store.get("onboarded", false);
+  document.body.classList.toggle("gated", gated || onboarding);
+  if (window.FIREBASE_CONFIG && !authReady){ viewSplash(); return; }
+  if (window.FIREBASE_CONFIG && !fbUser){ viewWelcome(); initReveal(); return; }
+  if (onboarding){ viewOnboarding(); initReveal(); return; }
   const hash = location.hash || "#/";
   document.title = "AI Pulse — Latest AI News, GenAI, LLM Agents, Quantum & More";
   document.querySelectorAll("[data-nav]").forEach(n => n.classList.remove("active"));
@@ -791,7 +909,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=10").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=11").catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -1548,7 +1666,6 @@ document.addEventListener("submit", e => {
 
 
 /* --- Google sign-in (Firebase Auth) + cloud sync (Firestore) --- */
-let fbUser = null, fbDb = null, syncTimer = null;
 function paintAuth(){
   const btn = $("#authBtn"); if (!btn) return;
   if (fbUser){
@@ -1590,7 +1707,7 @@ function openAuth(){
   $("#authModal").hidden = false;
   const g = $("#googleBtn"); if (g) g.onclick = signInGoogle;
   const o = $("#signOutBtn"); if (o) o.onclick = async () => {
-    await firebase.auth().signOut(); $("#authModal").hidden = true; toast("Signed out — see you soon 👋");
+    await firebase.auth().signOut(); $("#authModal").hidden = true; toast("Signed out — see you soon 👋"); route();
   };
 }
 $("#authBtn").onclick = openAuth;
@@ -1605,7 +1722,8 @@ function loadScript(src){
 }
 async function initAuth(){
   paintAuth();
-  if (!window.FIREBASE_CONFIG) return;
+  if (!window.FIREBASE_CONFIG){ authReady = true; return; }
+  setTimeout(() => { if (!authReady){ authReady = true; route(); } }, 8000);
   try {
     const v = "10.14.1";
     await loadScript(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js`);
@@ -1614,10 +1732,11 @@ async function initAuth(){
     firebase.initializeApp(window.FIREBASE_CONFIG);
     fbDb = firebase.firestore();
     firebase.auth().onAuthStateChanged(async user => {
-      fbUser = user; paintAuth();
+      fbUser = user; authReady = true; paintAuth();
       if (user){ toast(`👋 Welcome, ${(user.displayName || "").split(" ")[0]}! Syncing…`); await pullSync(); }
+      route();
     });
-  } catch (e) { console.warn("Firebase init failed", e); }
+  } catch (e) { console.warn("Firebase init failed", e); authReady = true; route(); }
 }
 async function signInGoogle(){
   try {
@@ -1641,7 +1760,7 @@ async function pushSync(){
       name: fbUser.displayName, email: fbUser.email, xp: S.xp,
       saved: [...S.saved], liked: [...S.liked], read: [...S.read].slice(-300),
       follows: [...S.follows], affinity: S.affinity,
-      visitDays: store.get("visitDays", []), updatedAt: Date.now(),
+      visitDays: store.get("visitDays", []), onboarded: store.get("onboarded", false), updatedAt: Date.now(),
     }, { merge: true });
   } catch (e) { console.warn("sync push failed", e); }
 }
@@ -1660,6 +1779,7 @@ async function pullSync(){
         S.affinity[k] = Math.max(S.affinity[k] || 0, v);
       const days = [...new Set([...store.get("visitDays", []), ...(d.visitDays || [])])];
       store.set("visitDays", days);
+      if (d.onboarded) store.set("onboarded", true);
       persist(); persistFollows(); route();
       toast("☁️ Synced with your account");
     }
