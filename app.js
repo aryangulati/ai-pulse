@@ -1,0 +1,668 @@
+"use strict";
+/* AI Pulse — latest AI news from across the internet.
+   Live sources (no API key needed): GDELT, Hacker News (Algolia), DEV Community,
+   and publisher RSS feeds read through a public CORS relay. If every source is
+   unreachable, evergreen starter guides are shown instead of an empty page. */
+
+const TOPICS = [
+  { id:"all",       icon:"🌐", name:"All AI",            color:"#7c5cff", desc:"Everything happening in artificial intelligence, right now.", keys:[] },
+  { id:"genai",     icon:"✨", name:"Generative AI",     color:"#ff5ca8", desc:"Text, image, video, music and code generation — models that create.", keys:["generative","genai","gen ai","image generation","video generation","diffusion","midjourney","sora","stable diffusion","text-to","multimodal","dall-e","runway","elevenlabs","synthetic"] },
+  { id:"llm",       icon:"🧠", name:"LLMs",              color:"#00d4ff", desc:"Large language models: GPT, Claude, Gemini, Llama, open weights & benchmarks.", keys:["llm","large language model","gpt","claude","gemini","llama","mistral","transformer","token","context window","fine-tuning","fine tuning","rag","embedding","openai","anthropic","deepseek","qwen","chatgpt"] },
+  { id:"agents",    icon:"🤖", name:"AI Agents",         color:"#2ee6a8", desc:"Autonomous agents that plan, use tools, browse, code and get work done.", keys:["agent","agentic","autonomous","copilot","assistant","mcp","tool use","multi-agent","workflow automation","computer use"] },
+  { id:"vr",        icon:"🥽", name:"AI + VR / XR",      color:"#b388ff", desc:"Spatial computing, headsets, smart glasses and AI worlds you can step into.", keys:["vr","virtual reality","augmented reality","mixed reality","xr","headset","quest","vision pro","smart glasses","spatial","metaverse","ray-ban","hologram"] },
+  { id:"quantum",   icon:"⚛️", name:"Quantum + AI",      color:"#ffd166", desc:"Quantum computing meets machine learning — qubits, error correction, breakthroughs.", keys:["quantum","qubit","superconducting","ion trap","quantum computing","quantum machine"] },
+  { id:"cloud",     icon:"☁️", name:"AI Cloud",          color:"#4cc9f0", desc:"GPU clouds, inference platforms, MLOps and the infrastructure behind AI.", keys:["cloud","aws","azure","google cloud","gcp","kubernetes","inference","data center","datacenter","mlops","serverless","gpu cloud","bedrock","vertex"] },
+  { id:"chips",     icon:"🔌", name:"AI Chips",          color:"#ff9f43", desc:"GPUs, TPUs, NPUs and the silicon race powering every model.", keys:["gpu","chip","nvidia","tpu","npu","semiconductor","blackwell","h100","b200","accelerator","silicon","amd","intel"] },
+  { id:"robotics",  icon:"🦾", name:"Robotics",          color:"#ff6b6b", desc:"Humanoids, warehouse bots, self-driving and embodied intelligence.", keys:["robot","humanoid","self-driving","autonomous vehicle","drone","embodied","optimus","figure ai","boston dynamics"] },
+  { id:"research",  icon:"🔬", name:"Research",          color:"#06d6a0", desc:"Papers, labs and scientific breakthroughs — arXiv to Nobel-grade work.", keys:["research","paper","arxiv","study","scientists","breakthrough","benchmark","dataset","training","neural network","deep learning","machine learning"] },
+  { id:"safety",    icon:"🛡️", name:"Safety & Policy",   color:"#f72585", desc:"Alignment, regulation, deepfakes, privacy and the rules of the AI era.", keys:["safety","regulation","policy","law","ban","deepfake","privacy","alignment","ethics","copyright","lawsuit","eu ai act","governance","bias"] },
+  { id:"startups",  icon:"🚀", name:"Startups & Money",  color:"#ffb020", desc:"Funding rounds, valuations, acquisitions and who is winning the AI race.", keys:["startup","funding","raised","valuation","acquisition","acquire","ipo","investor","billion","revenue","deal"] },
+  { id:"tools",     icon:"🧰", name:"Tools & Apps",      color:"#8ac926", desc:"New AI products and features you can actually try today.", keys:["launch","launches","released","release","app","tool","feature","update","rolls out","introduces","unveils","now available","beta"] },
+];
+const topicById = id => TOPICS.find(t => t.id === id) || TOPICS[0];
+
+/* ---------- persistent user state (retention: streak, XP, saves, taste) ---------- */
+const store = {
+  get(k, d){ try { const v = localStorage.getItem("aipulse:" + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v){ try { localStorage.setItem("aipulse:" + k, JSON.stringify(v)); } catch {} },
+};
+const S = {
+  articles: [], loaded: false, loading: false, lastFetch: 0, sourcesOk: [],
+  topic: "all", query: "", sort: "trending", shown: 18,
+  saved: new Set(store.get("saved", [])), liked: new Set(store.get("liked", [])),
+  read: new Set(store.get("read", [])), affinity: store.get("affinity", {}),
+  xp: store.get("xp", 0), font: store.get("font", 16.5),
+};
+function persist(){
+  store.set("saved", [...S.saved]); store.set("liked", [...S.liked]);
+  store.set("read", [...S.read].slice(-300)); store.set("affinity", S.affinity);
+  store.set("xp", S.xp); store.set("font", S.font);
+  document.getElementById("savedCount").textContent = S.saved.size;
+  document.getElementById("xpNum").textContent = S.xp;
+}
+function addXP(n, why){
+  S.xp += n; persist();
+  if (why) toast(`+${n} XP · ${why} ⭐`);
+}
+function bumpAffinity(topic, n){ if (topic && topic !== "all") S.affinity[topic] = (S.affinity[topic] || 0) + n; }
+
+/* daily streak */
+(function streak(){
+  const today = new Date().toDateString();
+  const yday = new Date(Date.now() - 864e5).toDateString();
+  let days = store.get("visitDays", []);
+  if (!days.includes(today)) { days.push(today); days = days.slice(-60); store.set("visitDays", days); }
+  let streak = 0; const set = new Set(days);
+  for (let d = new Date(); set.has(d.toDateString()); d = new Date(d - 864e5)) streak++;
+  if (!set.has(today) && set.has(yday)) streak = 1;
+  document.getElementById("streakNum").textContent = Math.max(streak, 1);
+})();
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const strip = html => { const d = document.createElement("div"); d.innerHTML = html || ""; return (d.textContent || "").replace(/\s+/g, " ").trim(); };
+function timeAgo(ts){
+  const s = Math.max(1, (Date.now() - ts) / 1000);
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m ago";
+  if (s < 86400) return Math.round(s / 3600) + "h ago";
+  if (s < 86400 * 7) return Math.round(s / 86400) + "d ago";
+  return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+function hashId(str){ let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; return h.toString(36); }
+let toastTimer;
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+async function fetchJSON(url, ms = 9000){
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+async function fetchText(url, ms = 9000){
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.text(); }
+  finally { clearTimeout(t); }
+}
+
+function classify(title, summary){
+  const text = (title + " " + summary).toLowerCase();
+  let best = "research", bestScore = 0;
+  for (const t of TOPICS.slice(1)){
+    let score = 0;
+    for (const k of t.keys) if (text.includes(k)) score += k.length > 5 ? 2 : 1;
+    if (score > bestScore){ bestScore = score; best = t.id; }
+  }
+  return best;
+}
+function makeArticle({ title, url, source, ts, summary = "", image = "", points = 0, comments = 0, weight = 1 }){
+  title = strip(title); if (!title || !url) return null;
+  summary = strip(summary).slice(0, 420);
+  const topic = classify(title, summary);
+  const ageH = Math.max(0.2, (Date.now() - ts) / 36e5);
+  const score = Math.round((weight * 60 + points * 1.6 + comments * 2.2) / Math.pow(ageH, 0.55));
+  return { id: hashId(url), title, url, source, ts, summary, image, points, comments, topic, score };
+}
+
+/* ---------- live sources ---------- */
+async function fromGDELT(){
+  const q = encodeURIComponent('("artificial intelligence" OR "generative AI" OR LLM OR "AI agent" OR "quantum computing") sourcelang:english');
+  const data = await fetchJSON(`https://api.gdeltproject.org/api/v2/doc/doc?query=${q}&mode=ArtList&maxrecords=60&timespan=3d&sort=datedesc&format=json`);
+  return (data.articles || []).map(a => makeArticle({
+    title: a.title, url: a.url, source: a.domain || "Global news",
+    ts: Date.parse((a.seendate || "").replace(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/, "$1-$2-$3T$4:$5:$6Z")) || Date.now(),
+    image: a.socialimage || "", weight: 1.1,
+  })).filter(Boolean);
+}
+async function fromHN(){
+  const queries = ["artificial intelligence", "LLM", "AI agent", "quantum computing"];
+  const batches = await Promise.allSettled(queries.map(q =>
+    fetchJSON(`https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=25`)));
+  const all = [];
+  for (const b of batches) if (b.status === "fulfilled")
+    for (const h of b.value.hits || []) if (h.url) all.push(makeArticle({
+      title: h.title, url: h.url, source: "Hacker News",
+      ts: h.created_at_i * 1000, points: h.points || 0, comments: h.num_comments || 0,
+      summary: h.story_text || "", weight: 0.9,
+    }));
+  return all.filter(Boolean);
+}
+async function fromDEV(){
+  const all = [];
+  const batches = await Promise.allSettled(["ai", "machinelearning", "llm"].map(tag =>
+    fetchJSON(`https://dev.to/api/articles?tag=${tag}&per_page=20&top=3`)));
+  for (const b of batches) if (b.status === "fulfilled")
+    for (const a of b.value || []) all.push(makeArticle({
+      title: a.title, url: a.url, source: "DEV Community",
+      ts: Date.parse(a.published_at), summary: a.description || "",
+      image: a.cover_image || a.social_image || "", points: a.positive_reactions_count || 0,
+      comments: a.comments_count || 0, weight: 0.8,
+    }));
+  return all.filter(Boolean);
+}
+const RSS_FEEDS = [
+  ["TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/"],
+  ["VentureBeat AI", "https://venturebeat.com/category/ai/feed/"],
+  ["MIT News AI", "https://news.mit.edu/rss/topic/artificial-intelligence2"],
+  ["The Verge AI", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"],
+  ["WIRED AI", "https://www.wired.com/feed/tag/ai/latest/rss"],
+  ["OpenAI", "https://openai.com/news/rss.xml"],
+  ["Google DeepMind", "https://deepmind.google/blog/rss.xml"],
+  ["Hugging Face", "https://huggingface.co/blog/feed.xml"],
+  ["arXiv cs.AI", "https://export.arxiv.org/rss/cs.AI"],
+  ["arXiv cs.LG", "https://export.arxiv.org/rss/cs.LG"],
+  ["arXiv quant-ph", "https://export.arxiv.org/rss/quant-ph"],
+];
+async function fromRSS(name, feed){
+  const xml = await fetchText("https://api.allorigins.win/raw?url=" + encodeURIComponent(feed), 12000);
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  const items = [...doc.querySelectorAll("item, entry")].slice(0, 22);
+  return items.map(it => {
+    const get = sel => it.querySelector(sel)?.textContent?.trim() || "";
+    let link = get("link");
+    if (!link || !link.startsWith("http")) link = it.querySelector("link")?.getAttribute("href") || link;
+    const desc = get("description") || get("summary") || get("content");
+    let image = it.querySelector("enclosure")?.getAttribute("url") || "";
+    if (!image){
+      const media = [...it.getElementsByTagName("*")].find(e => /thumbnail|content/.test(e.localName) && e.getAttribute("url"));
+      image = media?.getAttribute("url") || (desc.match(/<img[^>]+src=["']([^"']+)/i)?.[1] || "");
+    }
+    return makeArticle({
+      title: get("title"), url: link, source: name,
+      ts: Date.parse(get("pubDate") || get("published") || get("updated") || get("date")) || Date.now(),
+      summary: desc, image, weight: name.startsWith("arXiv") ? 0.75 : 1.25,
+    });
+  }).filter(Boolean);
+}
+
+const STARTERS = [
+  ["What is Generative AI? A friendly starter guide", "https://en.wikipedia.org/wiki/Generative_artificial_intelligence", "genai"],
+  ["Large language models, explained simply", "https://en.wikipedia.org/wiki/Large_language_model", "llm"],
+  ["AI agents: software that plans and acts", "https://en.wikipedia.org/wiki/Intelligent_agent", "agents"],
+  ["Quantum computing meets machine learning", "https://en.wikipedia.org/wiki/Quantum_machine_learning", "quantum"],
+  ["Spatial computing: AI + VR explained", "https://en.wikipedia.org/wiki/Spatial_computing", "vr"],
+  ["How AI cloud infrastructure actually works", "https://en.wikipedia.org/wiki/Cloud_computing", "cloud"],
+].map(([title, url, topic], i) => ({
+  id: hashId(url), title, url, source: "AI Pulse Guide", ts: Date.now() - i * 36e5,
+  summary: "Live feeds could not be reached just now, so here is an evergreen starter read. Hit refresh and the latest stories from across the internet will load here.",
+  image: "", points: 0, comments: 0, topic, score: 10 - i,
+}));
+
+async function loadNews(force = false){
+  if (S.loading) return;
+  if (S.loaded && !force && Date.now() - S.lastFetch < 5 * 60e3) return;
+  S.loading = true;
+  $("#refreshBtn").classList.add("spinning");
+  const jobs = [
+    ["GDELT", fromGDELT()], ["Hacker News", fromHN()], ["DEV", fromDEV()],
+    ...RSS_FEEDS.map(([n, f]) => [n, fromRSS(n, f)]),
+  ];
+  const seen = new Set(), merged = [];
+  S.sourcesOk = [];
+  let firstPaint = false;
+  await Promise.allSettled(jobs.map(([name, promise]) => promise.then(articles => {
+    if (!articles.length) return;
+    S.sourcesOk.push(name);
+    for (const a of articles){
+      const key = a.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 70);
+      if (seen.has(key) || seen.has(a.url)) continue;
+      seen.add(key); seen.add(a.url); merged.push(a);
+    }
+    // paint as soon as enough stories arrive, then keep enriching in place
+    if (merged.length >= 8 && !firstPaint && !location.hash.startsWith("#/article/")){
+      firstPaint = true;
+      S.articles = [...merged]; S.loaded = true; S.lastFetch = Date.now();
+      renderTicker(); route();
+    }
+  })));
+  S.articles = merged.length >= 8 ? merged : STARTERS;
+  S.loaded = true; S.loading = false; S.lastFetch = Date.now();
+  $("#refreshBtn").classList.remove("spinning");
+  renderTicker();
+  if (!location.hash.startsWith("#/article/")) route();
+  if (force) toast(merged.length >= 8 ? `Fresh stories loaded from ${S.sourcesOk.length} sources ⚡` : "Feeds unreachable — showing starter guides");
+}
+setInterval(() => loadNews(true), 10 * 60e3); // auto-refresh: always latest
+
+/* ---------- filtering & cards ---------- */
+function filtered(){
+  let list = S.articles.filter(a =>
+    (S.topic === "all" || a.topic === S.topic) &&
+    (!S.query || (a.title + " " + a.summary + " " + a.source).toLowerCase().includes(S.query.toLowerCase())));
+  if (S.sort === "latest") list.sort((a, b) => b.ts - a.ts);
+  else if (S.sort === "foryou") list.sort((a, b) =>
+    (b.score + (S.affinity[b.topic] || 0) * 14 + (S.saved.has(b.id) ? 25 : 0)) -
+    (a.score + (S.affinity[a.topic] || 0) * 14 + (S.saved.has(a.id) ? 25 : 0)));
+  else list.sort((a, b) => b.score - a.score);
+  return list;
+}
+const topicCount = id => id === "all" ? S.articles.length : S.articles.filter(a => a.topic === id).length;
+
+function cardHTML(a, i = 0, featured = false){
+  const t = topicById(a.topic);
+  const grad = `background:linear-gradient(135deg,${t.color}55,${t.color}22),radial-gradient(circle at 80% 10%,${t.color}66,transparent 55%)`;
+  return `<article class="card ${featured ? "featured" : ""}" style="animation-delay:${Math.min(i * 45, 450)}ms">
+    <a href="#/article/${a.id}" class="card-img" style="${grad}" aria-label="${esc(a.title)}">
+      <span aria-hidden="true">${t.icon}</span>
+      ${a.image ? `<img src="${esc(a.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+      <span class="tag">${t.icon} ${esc(t.name)}</span>
+      ${a.score >= 55 ? `<span class="score">🔥 ${a.score}</span>` : ""}
+    </a>
+    <div class="card-body">
+      <div class="meta"><b>${esc(a.source)}</b><span>·</span><span>${timeAgo(a.ts)}</span>
+        ${a.points ? `<span>· ▲ ${a.points}</span>` : ""}${S.read.has(a.id) ? `<span>· ✓ read</span>` : ""}</div>
+      <h3><a href="#/article/${a.id}">${esc(a.title)}</a></h3>
+      ${a.summary ? `<p>${esc(a.summary)}</p>` : ""}
+      <div class="card-foot">
+        <a class="read-link" href="#/article/${a.id}">Read story →</a>
+        <div class="card-actions">
+          <button class="mini-btn ${S.liked.has(a.id) ? "on" : ""}" data-act="like" data-id="${a.id}" title="Like">❤️</button>
+          <button class="mini-btn ${S.saved.has(a.id) ? "on" : ""}" data-act="save" data-id="${a.id}" title="Save for later">${S.saved.has(a.id) ? "🔖" : "🏷️"}</button>
+          <button class="mini-btn" data-act="share" data-id="${a.id}" title="Copy link">↗</button>
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+function chipsHTML(){
+  return `<div class="chips">${TOPICS.map(t =>
+    `<button class="chip ${S.topic === t.id ? "active" : ""}" data-topic="${t.id}">${t.icon} ${esc(t.name)}<span class="n">${topicCount(t.id)}</span></button>`).join("")}</div>`;
+}
+
+/* daily quiz (rotates by day of year) */
+const QUIZZES = [
+  { q:"What does the “T” in GPT stand for?", opts:["Transformer","Training","Token","Turbo"], a:0, why:"GPT = Generative Pre-trained Transformer — the architecture behind most modern LLMs." },
+  { q:"What is an AI agent?", opts:["A chatbot with a name","AI that plans, uses tools and acts toward a goal","A faster GPU","A type of robot arm"], a:1, why:"Agents loop: think → act with tools → observe → repeat, until the goal is done." },
+  { q:"RAG helps an LLM by…", opts:["Making it bigger","Retrieving relevant documents before answering","Removing safety filters","Speeding up the GPU"], a:1, why:"Retrieval-Augmented Generation grounds answers in your own documents." },
+  { q:"A qubit differs from a bit because it can be…", opts:["Only 0","Only 1","In a superposition of 0 and 1","Stored in the cloud"], a:2, why:"Superposition + entanglement is what gives quantum computers their power." },
+  { q:"What does GPU stand for?", opts:["General Processing Unit","Graphics Processing Unit","Global Prediction Unit","Generative Program Unit"], a:1, why:"GPUs were built for graphics — their parallel math is perfect for AI training." },
+  { q:"Hallucination in AI means…", opts:["The model dreams","Confidently stating something false","A VR effect","Overheating hardware"], a:1, why:"Always verify important claims — models predict plausible text, not truth." },
+  { q:"Which company makes the H100 AI chip?", opts:["Intel","AMD","NVIDIA","Qualcomm"], a:2, why:"NVIDIA's H100/B200 GPUs power most large AI training clusters." },
+];
+function quizHTML(){
+  const day = Math.floor(Date.now() / 864e5);
+  const quiz = QUIZZES[day % QUIZZES.length];
+  const done = store.get("quizDay", -1) === day;
+  return `<div class="panel"><h3>🧩 Quiz of the day</h3><p class="sub">Answer right, earn +20 XP. New question daily — come back tomorrow!</p>
+    <p class="quiz-q">${esc(quiz.q)}</p>
+    ${quiz.opts.map((o, i) => `<button class="quiz-opt" data-quiz="${i}" ${done ? "disabled" : ""}>${"ABCD"[i]}. ${esc(o)}</button>`).join("")}
+    <p class="quiz-note" id="quizNote">${done ? "✅ Done for today. " + esc(quiz.why) : ""}</p></div>`;
+}
+function levelInfo(){
+  const level = Math.floor(Math.sqrt(S.xp / 100)) + 1;
+  const cur = Math.pow(level - 1, 2) * 100, next = Math.pow(level, 2) * 100;
+  return { level, pct: Math.min(100, Math.round((S.xp - cur) / (next - cur) * 100)), toNext: next - S.xp };
+}
+
+/* ---------- HOME ---------- */
+function viewHome(){
+  const list = filtered();
+  const top5 = [...S.articles].sort((a, b) => b.score - a.score).slice(0, 5);
+  const fresh = S.articles.filter(a => Date.now() - a.ts < 6 * 36e5).length;
+  const lvl = levelInfo();
+  const updated = S.lastFetch ? new Date(S.lastFetch).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "…";
+  $("#app").innerHTML = `
+  <section class="hero">
+    <span class="kicker"><span class="live-dot"></span> LIVE · scanning ${S.sourcesOk.length || "…"} sources · updated ${updated}</span>
+    <h1>The latest <span class="grad">AI news</span>,<br>from all over the internet.</h1>
+    <p class="sub">Generative AI, LLMs, AI agents, AI + VR, quantum computing, AI cloud, robotics, chips and research — one interactive catalog. Click any story to read it.</p>
+    <form class="searchbar" id="searchForm">
+      <span>🔎</span>
+      <input id="searchInput" type="search" placeholder="Search stories, companies, models…" value="${esc(S.query)}" autocomplete="off">
+      <kbd>/</kbd><button class="btn" type="submit">Search</button>
+    </form>
+    ${chipsHTML()}
+    <div class="hero-stats">
+      <div class="hstat"><b data-count="${S.articles.length}">0</b><span>stories live</span></div>
+      <div class="hstat"><b data-count="${fresh}">0</b><span>last 6 hours</span></div>
+      <div class="hstat"><b data-count="${TOPICS.length - 1}">0</b><span>topic universes</span></div>
+      <div class="hstat"><b data-count="${S.read.size}">0</b><span>stories you've read</span></div>
+    </div>
+  </section>
+
+  <section class="briefing">
+    <div class="panel">
+      <h3>☀️ Your daily briefing</h3>
+      <p class="sub">The 5 stories everyone will be talking about today.</p>
+      ${top5.map((a, i) => `<a class="brief-item" href="#/article/${a.id}">
+        <span class="brief-num">${i + 1}</span>
+        <span><h4>${esc(a.title)}</h4>
+        <span class="meta"><span class="tag">${topicById(a.topic).icon} ${esc(topicById(a.topic).name)}</span>
+        <span>${esc(a.source)}</span><span>${timeAgo(a.ts)}</span><span class="hot">🔥 ${a.score}</span></span></span></a>`).join("")}
+    </div>
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div class="panel"><div class="level-ring">
+        <div class="ring" style="--p:${lvl.pct}%"><span>Lv ${lvl.level}</span></div>
+        <div><h3 style="margin:0">⭐ ${S.xp} XP</h3>
+        <p class="sub" style="margin:4px 0 0">${lvl.toNext} XP to level ${lvl.level + 1}. Read stories (+10), save them (+5), ace the quiz (+20). Keep the 🔥 streak alive daily!</p></div>
+      </div></div>
+      ${quizHTML()}
+    </div>
+  </section>
+
+  <div class="section-head">
+    <div><h2>${S.topic === "all" ? "📰 Latest catalog" : topicById(S.topic).icon + " " + esc(topicById(S.topic).name)}</h2>
+    <p>${list.length} stories${S.query ? ` matching “${esc(S.query)}”` : ""} · click a card to read</p></div>
+    <div class="sortrow">
+      ${[["trending","🔥 Trending"],["latest","🕐 Latest"],["foryou","🎯 For You"]].map(([k, label]) =>
+        `<button class="sort-btn ${S.sort === k ? "active" : ""}" data-sort="${k}">${label}</button>`).join("")}
+    </div>
+  </div>
+  ${!S.loaded ? `<div class="grid">${'<div class="skel"></div>'.repeat(6)}</div>` :
+    list.length ? `<div class="grid" id="grid">${list.slice(0, S.shown).map((a, i) => cardHTML(a, i, i === 0 && S.topic === "all" && !S.query)).join("")}</div>
+      ${S.shown < list.length ? `<button class="btn ghost loadmore" id="loadMore">Load more stories ↓ (${list.length - S.shown} left)</button>` : `<p class="empty">🎉 You're all caught up! Check <a href="#/explore" style="color:var(--cyan);font-weight:700">Explore</a> for deeper findings.</p>`}`
+    : `<div class="empty"><div class="big">🛰️</div><h3>No stories found</h3><p>Try another topic or search term.</p>
+       <button class="btn" id="clearFilters">Show everything</button></div>`}`;
+  animateCounts();
+}
+function animateCounts(){
+  document.querySelectorAll("[data-count]").forEach(el => {
+    const target = +el.dataset.count; let n = 0;
+    const step = Math.max(1, Math.ceil(target / 28));
+    const iv = setInterval(() => { n += step; if (n >= target){ n = target; clearInterval(iv); } el.textContent = n; }, 32);
+  });
+}
+
+/* ---------- EXPLORE (deep findings page) ---------- */
+const GLOSSARY = [
+  ["LLM", "Large Language Model — AI trained on huge text to predict and generate language."],
+  ["AI Agent", "AI that plans steps, uses tools and acts on its own toward a goal."],
+  ["RAG", "Retrieval-Augmented Generation — look up documents first, then answer from them."],
+  ["Fine-tuning", "Extra training that specialises a general model for one job or style."],
+  ["Inference", "Running a trained model to get answers — where most AI cloud cost lives."],
+  ["Qubit", "Quantum bit: can be 0 and 1 at once (superposition), unlike a normal bit."],
+  ["Diffusion", "Image/video models that start from noise and sculpt it into a picture."],
+  ["MCP", "Model Context Protocol — a standard plug so agents can use apps & data."],
+  ["Token", "A chunk of text (about ¾ of a word) — the unit LLMs read and bill by."],
+  ["Alignment", "Making AI do what humans actually intend — safely and honestly."],
+  ["Multimodal", "One model that understands text, images, audio and video together."],
+  ["NPU", "Neural Processing Unit — a chip built just for AI math, in phones & laptops."],
+];
+const PATHS = [
+  ["Start with the map", "Read one story from each topic universe below. 15 minutes, whole landscape."],
+  ["Go deep on LLMs", "Follow the LLM + Agents feeds daily; learn tokens, RAG and fine-tuning from the flashcards."],
+  ["Build something tiny", "Pick a Tools & Apps story and recreate it this weekend. Building beats only reading."],
+  ["Track the frontier", "Watch Research + Chips: papers and silicon today become products in 6–12 months."],
+  ["Keep the streak", "Daily briefing + quiz every morning. Small daily reps compound fast. 🔥"],
+];
+function keywordCloud(){
+  const stop = new Set("the a an and or of to in for on with is are as at by from that this it its be has have will new ai says say after over into about more than their they you your we our can could".split(" "));
+  const freq = {};
+  for (const a of S.articles)
+    for (const w of a.title.toLowerCase().replace(/[^a-z0-9+ -]/g, "").split(/\s+/))
+      if (w.length > 2 && !stop.has(w)) freq[w] = (freq[w] || 0) + 1;
+  return Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 34);
+}
+function viewExplore(){
+  const maxCount = Math.max(1, ...TOPICS.slice(1).map(t => topicCount(t.id)));
+  const research = S.articles.filter(a => ["research", "quantum"].includes(a.topic) || /arxiv/i.test(a.source))
+    .sort((a, b) => b.ts - a.ts).slice(0, 6);
+  const launches = S.articles.filter(a => ["tools", "startups"].includes(a.topic))
+    .sort((a, b) => b.score - a.score).slice(0, 6);
+  const cloud = keywordCloud();
+  const maxFreq = Math.max(1, ...cloud.map(c => c[1]));
+  $("#app").innerHTML = `
+  <section class="hero" style="padding-bottom:6px">
+    <span class="kicker">🔭 EXPLORE · deeper findings</span>
+    <h1>Every corner of the <span class="grad">AI universe</span></h1>
+    <p class="sub">Topic deep-dives, live momentum, research papers, launches, trending words, flashcards and a learning path — all computed from the stories flowing in right now.</p>
+  </section>
+
+  <div class="section-head"><div><h2>🪐 Topic universes</h2><p>Tap one to open its live catalog. Bar = how hot it is right now.</p></div></div>
+  <div class="topic-grid">
+    ${TOPICS.slice(1).map(t => `<button class="topic-card" data-goto-topic="${t.id}"
+      style="background:linear-gradient(150deg,${t.color}26,var(--card) 55%)">
+      <span class="ico">${t.icon}</span><h3>${esc(t.name)}</h3><p>${esc(t.desc)}</p>
+      <span class="count" style="color:${t.color}">${topicCount(t.id)} live stories →</span>
+      <div class="momentum-bar"><i style="width:${Math.round(topicCount(t.id) / maxCount * 100)}%;background:${t.color}"></i></div>
+    </button>`).join("")}
+  </div>
+
+  <div class="two-col" style="margin-top:44px">
+    <div class="panel"><h3>📈 Topic momentum</h3><p class="sub">Share of today's incoming stories, by topic.</p>
+      <div class="bars">${TOPICS.slice(1).map(t => ({ t, n: topicCount(t.id) })).sort((a, b) => b.n - a.n).map(({ t, n }) =>
+        `<div class="bar-row"><span>${t.icon} ${esc(t.name)}</span>
+         <span class="bar-track"><span class="bar-fill" style="display:block;width:${Math.round(n / maxCount * 100)}%;background:${t.color}"></span></span>
+         <span>${n}</span></div>`).join("")}</div>
+    </div>
+    <div class="panel"><h3>💬 Trending words</h3><p class="sub">Most-mentioned words in current headlines. Tap one to search it.</p>
+      <div class="cloud">${cloud.map(([w, n]) =>
+        `<button data-word="${esc(w)}" style="font-size:${13 + Math.round(n / maxFreq * 17)}px;opacity:${0.55 + n / maxFreq * 0.45}">${esc(w)}</button>`).join("") || "<p class='muted'>Loading headlines…</p>"}</div>
+      <h3 style="margin-top:26px">🗓️ Freshness check</h3>
+      <p class="sub" style="margin:0">${S.articles.filter(a => Date.now() - a.ts < 36e5).length} stories in the last hour ·
+      ${S.articles.filter(a => Date.now() - a.ts < 6 * 36e5).length} in 6 hours ·
+      ${S.articles.filter(a => Date.now() - a.ts < 864e5).length} today.
+      Sources answering: ${esc(S.sourcesOk.join(", ") || "…")}</p>
+    </div>
+  </div>
+
+  <div class="section-head"><div><h2>🔬 Research & papers</h2><p>Fresh from arXiv and the labs — tomorrow's products start here.</p></div></div>
+  <div class="grid">${research.map((a, i) => cardHTML(a, i)).join("") || "<p class='muted'>No papers yet — hit refresh.</p>"}</div>
+
+  <div class="section-head"><div><h2>🚀 Launches, tools & money</h2><p>New products to try and the deals moving the industry.</p></div></div>
+  <div class="grid">${launches.map((a, i) => cardHTML(a, i)).join("") || "<p class='muted'>Nothing here yet — hit refresh.</p>"}</div>
+
+  <div class="section-head"><div><h2>🃏 AI flashcards</h2><p>Tap a card to flip it. Learn one term a day and you'll sound like an insider in a month.</p></div></div>
+  <div class="flash-grid">${GLOSSARY.map(([term, def]) =>
+    `<button class="flash" data-flash aria-label="Flashcard ${esc(term)}"><span class="flash-inner">
+      <span class="flash-face"><span class="term">${esc(term)}</span><span class="hint">tap to flip ↻</span></span>
+      <span class="flash-face back">${esc(def)}</span></span></button>`).join("")}</div>
+
+  <div class="two-col" style="margin-top:44px">
+    <div class="panel"><h3>🧭 Your AI learning path</h3><p class="sub">Five steps from curious to dangerous (in a good way).</p>
+      <div class="path-steps">${PATHS.map(([h, p], i) =>
+        `<div class="path-step"><span class="path-dot">${i + 1}</span><span><h4>${esc(h)}</h4><p>${esc(p)}</p></span></div>`).join("")}</div>
+    </div>
+    ${quizHTML()}
+  </div>`;
+}
+
+/* ---------- READER ---------- */
+const WHY = {
+  genai:"Generative AI is rewriting how content, code and design get made. Moves here quickly become features in the apps you use every day — and new ways for anyone to create.",
+  llm:"LLMs are the engine under almost every AI product. A better, cheaper or more open model reshuffles who can build what — and how much it costs.",
+  agents:"Agents turn AI from a chat box into a worker. Each step here means more real tasks — research, coding, support, operations — can be delegated end to end.",
+  vr:"AI + XR is where computing gets a face: glasses and headsets that see what you see and help in context. This is the next platform fight.",
+  quantum:"Quantum + AI could crack problems classical computers can't — drug discovery, materials, optimisation. Early, but the curve is steepening.",
+  cloud:"AI cloud decides who gets compute, at what price, and how fast ideas ship. Infrastructure moves quietly shape the whole industry.",
+  chips:"Chips are the bottleneck and the moat. Faster, cheaper silicon means bigger models for everyone — and shifts billions in value.",
+  robotics:"Embodied AI takes intelligence into the physical world: warehouses, hospitals, homes. Progress here changes labour and logistics.",
+  research:"Research today is product in 6–18 months. Watching papers is how you see the future before it launches.",
+  safety:"Rules, safety and trust decide how fast AI is allowed to spread — and who is responsible when it goes wrong.",
+  startups:"Money is a map of belief. Funding and deals show where smart people think the next platform is forming.",
+  tools:"New tools are where AI becomes real for you. The best way to understand a launch is to try it for ten minutes.",
+};
+function keyTerms(a){
+  const text = (a.title + " " + a.summary).toLowerCase();
+  const terms = [];
+  for (const t of TOPICS.slice(1)) for (const k of t.keys) if (text.includes(k) && k.length > 2) terms.push(k);
+  return [...new Set(terms)].slice(0, 8);
+}
+function viewArticle(id){
+  const a = S.articles.find(x => x.id === id);
+  if (!a){
+    $("#app").innerHTML = `<div class="empty" style="padding-top:90px"><div class="big">🛰️</div>
+      <h3>That story rotated out of the live feed</h3><p>Fresh stories arrive constantly — grab the newest catalog.</p>
+      <a class="btn" href="#/">Back to latest news</a></div>`;
+    return;
+  }
+  const t = topicById(a.topic);
+  const wasRead = S.read.has(a.id);
+  S.read.add(a.id); bumpAffinity(a.topic, 2); persist();
+  if (!wasRead) addXP(10, "Story read");
+  const related = S.articles.filter(x => x.id !== a.id && x.topic === a.topic)
+    .sort((x, y) => y.score - x.score).slice(0, 3);
+  const next = [...S.articles].sort((x, y) => y.score - x.score).find(x => x.id !== a.id && !S.read.has(x.id));
+  document.title = a.title + " · AI Pulse";
+  $("#app").innerHTML = `<article class="reader">
+    <a class="back-link" href="#/">← Back to catalog</a>
+    <div class="meta" style="margin-top:20px"><span class="tag">${t.icon} ${esc(t.name)}</span>
+      <b>${esc(a.source)}</b><span>·</span><span>${new Date(a.ts).toLocaleString([], { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" })} (${timeAgo(a.ts)})</span>
+      <span class="hot">🔥 ${a.score} pulse score</span></div>
+    <h1>${esc(a.title)}</h1>
+    <div class="reader-hero" style="background:linear-gradient(135deg,${t.color}66,${t.color}22)">
+      <span aria-hidden="true">${t.icon}</span>
+      ${a.image ? `<img src="${esc(a.image)}" alt="" onerror="this.remove()">` : ""}
+    </div>
+    ${a.summary ? `<p class="lead" style="font-size:${S.font + 2.5}px">${esc(a.summary)}</p>` : ""}
+    <p class="body" style="font-size:${S.font}px">This story is developing at <b>${esc(a.source)}</b>. AI Pulse tracks it as part of the
+      ${esc(t.name)} universe${a.points ? `, where it has picked up ▲ ${a.points} upvotes` : ""}${a.comments ? ` and ${a.comments} comments` : ""} so far.
+      Open the original for the full reporting, quotes and details — then come back for the next story in your feed.</p>
+    ${keyTerms(a).length ? `<h3 style="font-family:'Space Grotesk'">🔑 Key terms in this story</h3>
+      <div class="keyterms">${keyTerms(a).map(k => `<span>${esc(k)}</span>`).join("")}</div>` : ""}
+    <div class="why"><h3>💡 Why it matters</h3><p>${esc(WHY[a.topic] || WHY.research)}</p></div>
+    <div class="reader-actions">
+      <a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">Read full story at ${esc(a.source)} ↗</a>
+      <button class="btn ghost" data-act="save" data-id="${a.id}">${S.saved.has(a.id) ? "🔖 Saved" : "🏷️ Save for later"}</button>
+      <button class="btn ghost" data-act="like" data-id="${a.id}">❤️ ${S.liked.has(a.id) ? "Liked" : "Like"}</button>
+      <button class="btn ghost" data-act="share" data-id="${a.id}">↗ Copy link</button>
+      <span class="fontrow"><button class="mini-btn" data-font="-1" title="Smaller text">A−</button>
+      <button class="mini-btn" data-font="1" title="Bigger text">A+</button></span>
+    </div>
+    ${next ? `<div class="panel" style="text-align:center"><h3>⏭️ Keep your streak going</h3>
+      <p class="sub">Next unread trending story (+10 XP):</p>
+      <a class="btn" href="#/article/${next.id}">${esc(next.title.slice(0, 80))}${next.title.length > 80 ? "…" : ""} →</a></div>` : ""}
+    ${related.length ? `<div class="section-head"><div><h2>More ${esc(t.name)}</h2><p>Related stories from the live feed.</p></div></div>
+      <div class="grid">${related.map((r, i) => cardHTML(r, i)).join("")}</div>` : ""}
+  </article>`;
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------- SAVED ---------- */
+function viewSaved(){
+  const saved = S.articles.filter(a => S.saved.has(a.id));
+  const readList = S.articles.filter(a => S.read.has(a.id)).slice(0, 9);
+  $("#app").innerHTML = `
+  <section class="hero" style="padding-bottom:4px">
+    <span class="kicker">🔖 YOUR LIBRARY</span>
+    <h1>Saved & <span class="grad">recently read</span></h1>
+    <p class="sub">Your personal AI reading list lives on this device. Save stories from any card and they wait for you here.</p>
+  </section>
+  ${saved.length ? `<div class="grid" style="margin-top:30px">${saved.map((a, i) => cardHTML(a, i)).join("")}</div>`
+    : `<div class="empty"><div class="big">🏷️</div><h3>Nothing saved yet</h3>
+       <p>Tap the tag icon on any story and it will live here.</p><a class="btn" href="#/">Browse latest news</a></div>`}
+  ${readList.length ? `<div class="section-head"><div><h2>✓ Recently read</h2><p>Pick up where you left off.</p></div></div>
+    <div class="grid">${readList.map((a, i) => cardHTML(a, i)).join("")}</div>` : ""}`;
+}
+
+/* ---------- ticker, router, events ---------- */
+function renderTicker(){
+  const top = [...S.articles].sort((a, b) => b.score - a.score).slice(0, 14);
+  const html = top.map(a => `<a href="#/article/${a.id}">${topicById(a.topic).icon} ${esc(a.title)}</a>`).join("");
+  $("#tickerTrack").innerHTML = html + html; // duplicated for a seamless loop
+}
+function route(){
+  const hash = location.hash || "#/";
+  document.title = "AI Pulse — Latest AI News, GenAI, LLM Agents, Quantum & More";
+  document.querySelectorAll("[data-nav]").forEach(n => n.classList.remove("active"));
+  if (hash.startsWith("#/article/")) viewArticle(hash.slice(10));
+  else if (hash.startsWith("#/explore")){ document.querySelector('[data-nav="explore"]').classList.add("active"); viewExplore(); }
+  else if (hash.startsWith("#/saved")){ document.querySelector('[data-nav="saved"]').classList.add("active"); viewSaved(); }
+  else { document.querySelector('[data-nav="home"]').classList.add("active"); viewHome(); }
+}
+window.addEventListener("hashchange", () => { route(); if (!location.hash.startsWith("#/article/")) window.scrollTo({ top: 0 }); });
+
+document.addEventListener("click", async e => {
+  const chip = e.target.closest("[data-topic]");
+  if (chip){ S.topic = chip.dataset.topic; S.shown = 18; bumpAffinity(S.topic, 1); persist(); viewHome(); return; }
+  const sort = e.target.closest("[data-sort]");
+  if (sort){ S.sort = sort.dataset.sort; S.shown = 18; viewHome(); return; }
+  const goto = e.target.closest("[data-goto-topic]");
+  if (goto){ S.topic = goto.dataset.gotoTopic; S.query = ""; S.shown = 18; location.hash = "#/"; route(); return; }
+  const word = e.target.closest("[data-word]");
+  if (word){ S.query = word.dataset.word; S.topic = "all"; location.hash = "#/"; route(); return; }
+  const flash = e.target.closest("[data-flash]");
+  if (flash){ flash.classList.toggle("flipped"); return; }
+  const font = e.target.closest("[data-font]");
+  if (font){ S.font = Math.min(22, Math.max(13, S.font + (+font.dataset.font))); persist(); route(); return; }
+  if (e.target.id === "loadMore"){ S.shown += 18; viewHome();
+    document.querySelectorAll("#grid .card")[S.shown - 19]?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  if (e.target.id === "clearFilters"){ S.query = ""; S.topic = "all"; viewHome(); return; }
+  const quizBtn = e.target.closest("[data-quiz]");
+  if (quizBtn){
+    const day = Math.floor(Date.now() / 864e5), quiz = QUIZZES[day % QUIZZES.length];
+    const pick = +quizBtn.dataset.quiz;
+    document.querySelectorAll("[data-quiz]").forEach((b, i) => {
+      b.disabled = true;
+      if (i === quiz.a) b.classList.add("right");
+      if (i === pick && pick !== quiz.a) b.classList.add("wrong");
+    });
+    store.set("quizDay", day);
+    $("#quizNote").textContent = (pick === quiz.a ? "🎉 Correct! " : "Not quite. ") + quiz.why;
+    if (pick === quiz.a) addXP(20, "Quiz aced");
+    return;
+  }
+  const act = e.target.closest("[data-act]");
+  if (act){
+    e.preventDefault();
+    const a = S.articles.find(x => x.id === act.dataset.id); if (!a) return;
+    if (act.dataset.act === "save"){
+      if (S.saved.has(a.id)){ S.saved.delete(a.id); toast("Removed from saved"); }
+      else { S.saved.add(a.id); bumpAffinity(a.topic, 3); addXP(5, "Story saved"); }
+    }
+    if (act.dataset.act === "like"){
+      if (S.liked.has(a.id)) S.liked.delete(a.id);
+      else { S.liked.add(a.id); bumpAffinity(a.topic, 2); toast("❤️ Liked — more like this in For You"); }
+    }
+    if (act.dataset.act === "share"){
+      const link = location.origin + location.pathname + "#/article/" + a.id;
+      try { await navigator.clipboard.writeText(link); toast("🔗 Link copied — share the pulse!"); }
+      catch { toast(link); }
+      return;
+    }
+    persist(); route();
+  }
+});
+document.addEventListener("submit", e => {
+  if (e.target.id === "searchForm"){
+    e.preventDefault();
+    S.query = $("#searchInput").value.trim(); S.shown = 18; viewHome();
+    $("#grid")?.scrollIntoView({ behavior: "smooth" });
+  }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "searchInput"){ S.query = e.target.value; S.shown = 18;
+    clearTimeout(window._searchT); window._searchT = setTimeout(() => {
+      const pos = e.target.selectionStart; viewHome();
+      const input = $("#searchInput"); input.focus(); input.setSelectionRange(pos, pos);
+    }, 450); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)){
+    e.preventDefault(); if (location.hash !== "#/" && location.hash !== "") location.hash = "#/";
+    setTimeout(() => $("#searchInput")?.focus(), 60);
+  }
+});
+
+/* theme, refresh, scroll helpers */
+const savedTheme = store.get("theme", "dark");
+document.documentElement.dataset.theme = savedTheme;
+$("#themeBtn").textContent = savedTheme === "dark" ? "🌙" : "☀️";
+$("#themeBtn").onclick = () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next; store.set("theme", next);
+  $("#themeBtn").textContent = next === "dark" ? "🌙" : "☀️";
+};
+$("#refreshBtn").onclick = () => loadNews(true);
+$("#toTop").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+window.addEventListener("scroll", () => {
+  $("#toTop").classList.toggle("show", scrollY > 700);
+  const h = document.documentElement;
+  $("#readProgress").style.width = (scrollY / Math.max(1, h.scrollHeight - innerHeight) * 100) + "%";
+}, { passive: true });
+
+$("#footTopics").innerHTML = TOPICS.slice(1).map(t =>
+  `<a href="#/" data-foot-topic="${t.id}">${t.icon} ${esc(t.name)}</a>`).join("");
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-foot-topic]");
+  if (f){ S.topic = f.dataset.footTopic; S.query = ""; S.shown = 18; setTimeout(route, 0); }
+});
+
+/* PWA: installable + offline shell (retention) */
+if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+
+persist();
+route();          // instant shell + skeletons
+loadNews();       // then live stories stream in

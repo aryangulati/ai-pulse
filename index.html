@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Pulse — Latest AI News, GenAI, LLM Agents, Quantum & More</title>
+<meta name="description" content="AI Pulse finds the latest AI news from across the internet — Generative AI, LLMs, AI agents, AI + VR, quantum computing, AI cloud, robotics, chips and research — in one interactive catalog.">
+<meta name="theme-color" content="#070b16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2300d4ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Cpath d='M12 55h18l8-24 12 40 9-16h29' stroke='white' stroke-width='8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+<div id="readProgress" aria-hidden="true"></div>
+
+<header class="topbar">
+  <a class="logo" href="#/" aria-label="AI Pulse home">
+    <span class="logo-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 55h18l8-24 12 40 9-16h29" stroke="white" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <span>AI<em>Pulse</em></span>
+  </a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="#/" data-nav="home">📰 News</a>
+    <a href="#/explore" data-nav="explore">🔭 Explore</a>
+    <a href="#/saved" data-nav="saved">🔖 Saved <b id="savedCount" class="pill-count">0</b></a>
+  </nav>
+  <div class="top-actions">
+    <div class="streak" id="streakChip" title="Your daily reading streak">🔥 <b id="streakNum">1</b></div>
+    <div class="xp" id="xpChip" title="XP earned by reading, saving and quizzes">⭐ <b id="xpNum">0</b> XP</div>
+    <button class="icon-btn" id="themeBtn" title="Toggle light / dark" aria-label="Toggle theme">🌙</button>
+    <button class="icon-btn" id="refreshBtn" title="Fetch the latest news now" aria-label="Refresh news">↻</button>
+  </div>
+</header>
+
+<div class="ticker-wrap" aria-label="Trending now">
+  <span class="ticker-label">⚡ TRENDING</span>
+  <div class="ticker" id="ticker"><span class="ticker-track" id="tickerTrack">Scanning the internet for the latest AI stories…</span></div>
+</div>
+
+<main id="app" tabindex="-1"></main>
+
+<footer>
+  <div class="foot-grid">
+    <div>
+      <div class="logo small"><span class="logo-mark"><svg viewBox="0 0 100 100"><path d="M12 55h18l8-24 12 40 9-16h29" stroke="white" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>AI<em>Pulse</em></span></div>
+      <p>Latest AI news from across the internet, in one place. Built by <a href="https://github.com/aryangulati" target="_blank" rel="noopener">Aryan Gulati</a>.</p>
+    </div>
+    <div>
+      <h4>Topics</h4>
+      <div id="footTopics" class="foot-links"></div>
+    </div>
+    <div>
+      <h4>Sources scanned live</h4>
+      <p class="muted">GDELT global news · Hacker News · DEV Community · TechCrunch · VentureBeat · MIT News · The Verge · WIRED · OpenAI · Google DeepMind · Hugging Face · arXiv</p>
+    </div>
+  </div>
+  <p class="fine">Headlines & summaries belong to their publishers — AI Pulse links you to the original story. Refreshes automatically every 10 minutes.</p>
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<button id="toTop" aria-label="Back to top">↑</button>
+
+<script src="app.js"></script>
+</body>
+</html>

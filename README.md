@@ -1,0 +1,69 @@
+# ⚡ AI Pulse — Latest AI News, From All Over the Internet
+
+**Live site: https://aryangulati.github.io/ai-pulse/**
+
+AI Pulse is an interactive web app that finds the **latest AI news from across the
+internet** and presents it as a clickable catalog. Click any story to open its
+reader page, then keep exploring — Generative AI, LLMs, AI agents, AI + VR/XR,
+quantum computing, AI cloud, chips, robotics, research, safety & policy,
+startups and tools.
+
+![AI Pulse](https://img.shields.io/badge/AI%20Pulse-live-7c5cff) ![No API key](https://img.shields.io/badge/API%20key-not%20needed-00d4ff) ![PWA](https://img.shields.io/badge/PWA-installable-2ee6a8)
+
+## ✨ What it does
+
+- **Live catalog** — stories stream in from 14 sources (below), de-duplicated,
+  auto-classified into 12 topic universes, and ranked by a pulse score
+  (recency × source weight × community signals). Auto-refreshes every 10 minutes.
+- **Reader page** — click any card for the summary, key terms, "why it matters",
+  related stories, a next-story button, adjustable text size, save / like / share,
+  and a link to the full original article.
+- **Explore page** — deeper findings: topic universes with live momentum bars,
+  trending-word cloud from current headlines, research & papers (arXiv),
+  launches/tools/money, AI flashcards, and a 5-step learning path.
+- **Search & filters** — instant search (`/` shortcut), topic chips with live
+  counts, and Trending / Latest / For You sorting.
+
+## 🔁 Built for retention
+
+- **Daily briefing** — the 5 stories everyone will talk about today
+- **🔥 Reading streak** + **⭐ XP & levels** for reading, saving and quizzes
+- **🧩 Quiz of the day** — a new question daily, +20 XP
+- **🎯 For You feed** — learns your topic taste from clicks, likes and saves
+- **🔖 Saved library** + recently-read shelf (stored on-device, no account)
+- **⚡ Trending ticker**, live counters, dark/light themes
+- **📱 Installable PWA** with an offline shell for instant repeat visits
+
+## 🛰️ Live sources (no API key, no backend)
+
+| Source | What it brings |
+|---|---|
+| GDELT | Global news coverage of AI, updated every 15 minutes |
+| Hacker News (Algolia) | Community-ranked stories with points & comments |
+| DEV Community | Builder articles on AI / ML / LLMs |
+| TechCrunch, VentureBeat, MIT News, The Verge, WIRED | Publisher AI coverage (RSS) |
+| OpenAI, Google DeepMind, Hugging Face | Lab & platform announcements (RSS) |
+| arXiv cs.AI / cs.LG / quant-ph | Fresh research papers, incl. quantum |
+
+Everything runs in the browser: `index.html` + `styles.css` + `app.js`.
+If every feed is unreachable, evergreen starter guides are shown instead of a
+blank page.
+
+## 🚀 Run it yourself
+
+```bash
+git clone https://github.com/aryangulati/ai-pulse.git
+cd ai-pulse
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+Or just fork it and enable **Settings → Pages → Deploy from branch (main, /root)**.
+
+## 🛠️ Tech
+
+Vanilla HTML/CSS/JS · hash routing (home / explore / reader / saved) ·
+`localStorage` personalisation · service worker · zero dependencies, zero build step.
+
+Built by [Aryan Gulati](https://github.com/aryangulati). Headlines and summaries
+belong to their publishers — AI Pulse always links to the original story.
