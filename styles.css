@@ -334,3 +334,12 @@ img{max-width:100%}
   .card:hover,.topic-card:hover,.chip:hover{transform:none}
   .card:active,.topic-card:active{transform:scale(.985)}
 }
+
+/* fixes: flashcard inner must be block; orbs off on phones */
+.flash-inner{display:block}
+.flash{width:100%}
+@media(max-width:760px){
+  .bg-orbs span{display:none}
+  .flash-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:420px){.flash-grid{grid-template-columns:1fr}}

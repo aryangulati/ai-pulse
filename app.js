@@ -730,7 +730,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=3").catch(() => {});
 
 persist();
 route();          // instant shell + skeletons
