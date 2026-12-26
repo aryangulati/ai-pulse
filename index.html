@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>AI Pulse — Latest AI News, GenAI, LLM Agents, Quantum & More</title>
 <meta name="description" content="AI Pulse finds the latest AI news from across the internet — Generative AI, LLMs, AI agents, AI + VR, quantum computing, AI cloud, robotics, chips and research — in one interactive catalog.">
 <meta name="theme-color" content="#070b16">
@@ -54,12 +54,18 @@
     </div>
     <div>
       <h4>Sources scanned live</h4>
-      <p class="muted">GDELT global news · Hacker News · DEV Community · TechCrunch · VentureBeat · MIT News · The Verge · WIRED · OpenAI · Google DeepMind · Hugging Face · arXiv</p>
+      <p class="muted">GDELT global news · Hacker News · DEV Community · arXiv · OpenAlex · Hugging Face Papers · GitHub Trending · TechCrunch · VentureBeat · MIT News · The Verge · WIRED · OpenAI · Google DeepMind</p>
     </div>
   </div>
   <p class="fine">Headlines & summaries belong to their publishers — AI Pulse links you to the original story. Refreshes automatically every 10 minutes.</p>
 </footer>
 
+<nav class="bottomnav" aria-label="Mobile">
+  <a href="#/" data-nav="home"><span>📰</span>News</a>
+  <a href="#/explore" data-nav="explore"><span>🔭</span>Explore</a>
+  <a href="#/saved" data-nav="saved"><span>🔖</span>Saved</a>
+  <button id="bottomRefresh" type="button"><span>↻</span>Refresh</button>
+</nav>
 <div id="toast" role="status" aria-live="polite"></div>
 <button id="toTop" aria-label="Back to top">↑</button>
 

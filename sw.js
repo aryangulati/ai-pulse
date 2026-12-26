@@ -1,6 +1,6 @@
 /* AI Pulse service worker: instant repeat visits, offline shell.
    News itself is always fetched live by app.js — never cached stale. */
-const CACHE = "ai-pulse-v1";
+const CACHE = "ai-pulse-v2";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest"];
 
 self.addEventListener("install", e => {

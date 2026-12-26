@@ -106,14 +106,77 @@ function makeArticle({ title, url, source, ts, summary = "", image = "", points 
 }
 
 /* ---------- live sources ---------- */
+async function relayText(url, ms = 8000){
+  const relays = [
+    "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(url),
+    "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
+    "https://corsproxy.io/?url=" + encodeURIComponent(url),
+  ];
+  let lastErr;
+  for (const r of relays){
+    try { const t = await fetchText(r, ms); if (t && t.length > 40) return t; } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("all relays failed");
+}
 async function fromGDELT(){
-  const q = encodeURIComponent('("artificial intelligence" OR "generative AI" OR LLM OR "AI agent" OR "quantum computing") sourcelang:english');
-  const data = await fetchJSON(`https://api.gdeltproject.org/api/v2/doc/doc?query=${q}&mode=ArtList&maxrecords=60&timespan=3d&sort=datedesc&format=json`);
+  const q = encodeURIComponent('"artificial intelligence" OR "generative AI" OR "AI agents"');
+  const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${q}&mode=ArtList&maxrecords=60&timespan=3d&sort=datedesc&format=json`;
+  let data;
+  try { data = await fetchJSON(url); }
+  catch { data = JSON.parse(await relayText(url)); }
   return (data.articles || []).map(a => makeArticle({
     title: a.title, url: a.url, source: a.domain || "Global news",
     ts: Date.parse((a.seendate || "").replace(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/, "$1-$2-$3T$4:$5:$6Z")) || Date.now(),
     image: a.socialimage || "", weight: 1.1,
   })).filter(Boolean);
+}
+async function fromArxivAPI(){
+  const url = "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.CL+OR+cat:cs.LG+OR+cat:quant-ph&sortBy=submittedDate&sortOrder=descending&max_results=30";
+  let xml;
+  try { xml = await fetchText(url); if (!xml.includes("<entry")) throw new Error("no entries"); }
+  catch { xml = await relayText(url); }
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  return [...doc.querySelectorAll("entry")].map(it => {
+    const get = sel => it.querySelector(sel)?.textContent?.trim() || "";
+    return makeArticle({
+      title: get("title"), url: get("id"), source: "arXiv Papers",
+      ts: Date.parse(get("published")) || Date.now(), summary: get("summary"), weight: 0.85,
+    });
+  }).filter(Boolean);
+}
+async function fromOpenAlex(){
+  const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const data = await fetchJSON(`https://api.openalex.org/works?search=artificial%20intelligence%20large%20language%20models&filter=from_publication_date:${since}&sort=publication_date:desc&per-page=20`);
+  return (data.results || []).map(w => makeArticle({
+    title: w.display_name || w.title, url: w.doi || w.primary_location?.landing_page_url || w.id,
+    source: "OpenAlex Research", ts: Date.parse(w.publication_date) || Date.now(),
+    summary: (w.concepts || []).slice(0, 4).map(c => c.display_name).join(" · "),
+    points: w.cited_by_count || 0, weight: 0.8,
+  })).filter(Boolean);
+}
+async function fromHuggingFace(){
+  const data = await fetchJSON("https://huggingface.co/api/daily_papers");
+  return (data || []).slice(0, 20).map(d => {
+    const paper = d.paper || d;
+    return makeArticle({
+      title: paper.title, url: "https://huggingface.co/papers/" + paper.id,
+      source: "Hugging Face Papers", ts: Date.parse(paper.publishedAt || d.publishedAt) || Date.now(),
+      summary: paper.summary || "", points: paper.upvotes || 0, weight: 1.0,
+    });
+  }).filter(Boolean);
+}
+async function fromGitHubTrending(){
+  const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  const batches = await Promise.allSettled(["topic:llm", "topic:ai-agents", "topic:generative-ai"].map(q =>
+    fetchJSON(`https://api.github.com/search/repositories?q=${encodeURIComponent(q + " created:>" + since)}&sort=stars&order=desc&per_page=12`)));
+  const all = [];
+  for (const b of batches) if (b.status === "fulfilled")
+    for (const r of b.value.items || []) all.push(makeArticle({
+      title: r.full_name + (r.description ? " — " + r.description : ""),
+      url: r.html_url, source: "GitHub Trending", ts: Date.parse(r.created_at),
+      summary: r.description || "", points: r.stargazers_count || 0, weight: 0.85,
+    }));
+  return all.filter(Boolean);
 }
 async function fromHN(){
   const queries = ["artificial intelligence", "LLM", "AI agent", "quantum computing"];
@@ -155,7 +218,8 @@ const RSS_FEEDS = [
   ["arXiv quant-ph", "https://export.arxiv.org/rss/quant-ph"],
 ];
 async function fromRSS(name, feed){
-  const xml = await fetchText("https://api.allorigins.win/raw?url=" + encodeURIComponent(feed), 12000);
+  const xml = await relayText(feed, 9000);
+  if (!/<(item|entry)[ >]/.test(xml)) throw new Error("not a feed");
   const doc = new DOMParser().parseFromString(xml, "text/xml");
   const items = [...doc.querySelectorAll("item, entry")].slice(0, 22);
   return items.map(it => {
@@ -196,6 +260,8 @@ async function loadNews(force = false){
   $("#refreshBtn").classList.add("spinning");
   const jobs = [
     ["GDELT", fromGDELT()], ["Hacker News", fromHN()], ["DEV", fromDEV()],
+    ["arXiv API", fromArxivAPI()], ["OpenAlex", fromOpenAlex()],
+    ["Hugging Face Papers", fromHuggingFace()], ["GitHub Trending", fromGitHubTrending()],
     ...RSS_FEEDS.map(([n, f]) => [n, fromRSS(n, f)]),
   ];
   const seen = new Set(), merged = [];
@@ -414,7 +480,7 @@ function viewExplore(){
     ${TOPICS.slice(1).map(t => `<button class="topic-card" data-goto-topic="${t.id}"
       style="background:linear-gradient(150deg,${t.color}26,var(--card) 55%)">
       <span class="ico">${t.icon}</span><h3>${esc(t.name)}</h3><p>${esc(t.desc)}</p>
-      <span class="count" style="color:${t.color}">${topicCount(t.id)} live stories →</span>
+      <span class="count" style="color:${t.color}">${topicCount(t.id)} live ${topicCount(t.id) === 1 ? "story" : "stories"} →</span>
       <div class="momentum-bar"><i style="width:${Math.round(topicCount(t.id) / maxCount * 100)}%;background:${t.color}"></i></div>
     </button>`).join("")}
   </div>
@@ -556,10 +622,12 @@ function route(){
   const hash = location.hash || "#/";
   document.title = "AI Pulse — Latest AI News, GenAI, LLM Agents, Quantum & More";
   document.querySelectorAll("[data-nav]").forEach(n => n.classList.remove("active"));
+  const nav = hash.startsWith("#/explore") ? "explore" : hash.startsWith("#/saved") ? "saved" : "home";
+  document.querySelectorAll(`[data-nav="${nav}"]`).forEach(n => n.classList.add("active"));
   if (hash.startsWith("#/article/")) viewArticle(hash.slice(10));
-  else if (hash.startsWith("#/explore")){ document.querySelector('[data-nav="explore"]').classList.add("active"); viewExplore(); }
-  else if (hash.startsWith("#/saved")){ document.querySelector('[data-nav="saved"]').classList.add("active"); viewSaved(); }
-  else { document.querySelector('[data-nav="home"]').classList.add("active"); viewHome(); }
+  else if (nav === "explore") viewExplore();
+  else if (nav === "saved") viewSaved();
+  else viewHome();
 }
 window.addEventListener("hashchange", () => { route(); if (!location.hash.startsWith("#/article/")) window.scrollTo({ top: 0 }); });
 
@@ -645,6 +713,7 @@ $("#themeBtn").onclick = () => {
   $("#themeBtn").textContent = next === "dark" ? "🌙" : "☀️";
 };
 $("#refreshBtn").onclick = () => loadNews(true);
+$("#bottomRefresh").onclick = () => { loadNews(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
 $("#toTop").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
 window.addEventListener("scroll", () => {
   $("#toTop").classList.toggle("show", scrollY > 700);

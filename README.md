@@ -12,7 +12,7 @@ startups and tools.
 
 ## ✨ What it does
 
-- **Live catalog** — stories stream in from 14 sources (below), de-duplicated,
+- **Live catalog** — stories stream in from 18 sources (below), de-duplicated,
   auto-classified into 12 topic universes, and ranked by a pulse score
   (recency × source weight × community signals). Auto-refreshes every 10 minutes.
 - **Reader page** — click any card for the summary, key terms, "why it matters",
@@ -44,6 +44,8 @@ startups and tools.
 | TechCrunch, VentureBeat, MIT News, The Verge, WIRED | Publisher AI coverage (RSS) |
 | OpenAI, Google DeepMind, Hugging Face | Lab & platform announcements (RSS) |
 | arXiv cs.AI / cs.LG / quant-ph | Fresh research papers, incl. quantum |
+| OpenAlex + Hugging Face Daily Papers | New research, ranked by the community |
+| GitHub Trending | Fastest-rising new LLM / agent / GenAI repos |
 
 Everything runs in the browser: `index.html` + `styles.css` + `app.js`.
 If every feed is unreachable, evergreen starter guides are shown instead of a
