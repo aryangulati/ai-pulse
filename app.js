@@ -101,7 +101,7 @@ function makeArticle({ title, url, source, ts, summary = "", image = "", points 
   summary = strip(summary).slice(0, 420);
   const topic = classify(title, summary);
   const ageH = Math.max(0.2, (Date.now() - ts) / 36e5);
-  const score = Math.round((weight * 60 + points * 1.6 + comments * 2.2) / Math.pow(ageH, 0.55));
+  const score = Math.round((weight * 60 + Math.min(points, 160) * 1.1 + Math.min(comments, 120) * 2.2) / Math.pow(ageH, 0.55));
   return { id: hashId(url), title, url, source, ts, summary, image, points, comments, topic, score };
 }
 
@@ -216,6 +216,13 @@ const RSS_FEEDS = [
   ["arXiv cs.AI", "https://export.arxiv.org/rss/cs.AI"],
   ["arXiv cs.LG", "https://export.arxiv.org/rss/cs.LG"],
   ["arXiv quant-ph", "https://export.arxiv.org/rss/quant-ph"],
+  ["Google AI", "https://blog.google/technology/ai/rss/"],
+  ["Microsoft AI", "https://blogs.microsoft.com/ai/feed/"],
+  ["NVIDIA", "https://blogs.nvidia.com/feed/"],
+  ["AWS Machine Learning", "https://aws.amazon.com/blogs/machine-learning/feed/"],
+  ["Apple ML Research", "https://machinelearning.apple.com/rss.xml"],
+  ["Meta AI", "https://ai.meta.com/blog/rss/"],
+  ["Anthropic", "https://www.anthropic.com/news/rss.xml"],
 ];
 async function fromRSS(name, feed){
   const xml = await relayText(feed, 9000);
@@ -289,7 +296,7 @@ async function loadNews(force = false){
   if (!location.hash.startsWith("#/article/")) route();
   if (force) toast(merged.length >= 8 ? `Fresh stories loaded from ${S.sourcesOk.length} sources ⚡` : "Feeds unreachable — showing starter guides");
 }
-setInterval(() => loadNews(true), 10 * 60e3); // auto-refresh: always latest
+setInterval(() => loadNews(true), 5 * 60e3); // full sweep; live wire checks every 12s
 
 /* ---------- filtering & cards ---------- */
 function filtered(){
@@ -313,7 +320,7 @@ function cardHTML(a, i = 0, featured = false){
       <span aria-hidden="true">${t.icon}</span>
       ${a.image ? `<img src="${esc(a.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
       <span class="tag">${t.icon} ${esc(t.name)}</span>
-      ${a.score >= 55 ? `<span class="score">🔥 ${a.score}</span>` : ""}
+      ${a.fresh ? `<span class="score new-badge">● NEW</span>` : a.score >= 55 ? `<span class="score">🔥 ${a.score}</span>` : ""}
     </a>
     <div class="card-body">
       <div class="meta"><b>${esc(a.source)}</b><span>·</span><span>${timeAgo(a.ts)}</span>
@@ -378,12 +385,38 @@ function viewHome(){
       <input id="searchInput" type="search" placeholder="Search stories, companies, models…" value="${esc(S.query)}" autocomplete="off">
       <kbd>/</kbd><button class="btn" type="submit">Search</button>
     </form>
+    <div class="prompts">
+      ${[["🤖","What's new in AI agents?","agents"],["🧠","Latest LLM releases","llm"],["⚛️","Quantum breakthroughs","quantum"],["🥽","AI glasses & VR","vr"],["☁️","AI cloud moves","cloud"],["🚀","Biggest funding news","startups"]].map(([i,label,t]) =>
+        `<button class="prompt-chip" data-goto-topic="${t}">${i} ${label}</button>`).join("")}
+    </div>
     ${chipsHTML()}
     <div class="hero-stats">
       <div class="hstat"><b data-count="${S.articles.length}">0</b><span>stories live</span></div>
       <div class="hstat"><b data-count="${fresh}">0</b><span>last 6 hours</span></div>
       <div class="hstat"><b data-count="${TOPICS.length - 1}">0</b><span>topic universes</span></div>
       <div class="hstat"><b data-count="${S.read.size}">0</b><span>stories you've read</span></div>
+    </div>
+  </section>
+
+  <section class="showcase reveal">
+    <div class="globe-card">
+      <div class="globe-head"><h2>🌍 Fetching from the whole planet</h2>
+      <p>Every pulse is a place AI Pulse is scanning right now — company labs, newsrooms and research hubs. Drag the globe to spin it.</p></div>
+      <canvas id="globe" width="640" height="640" aria-label="Revolving globe showing where AI stories are fetched from"></canvas>
+      <div class="globe-legend" id="globeLegend">📍 San Francisco · London · Toronto · Paris · Bengaluru · Beijing · Tokyo</div>
+    </div>
+    <div class="live-card">
+      <div class="live-head"><span class="live-dot"></span><h2>Live wire</h2>
+        <span class="live-count" id="liveCountdown">next check in 12s</span></div>
+      <p class="sub">AI Pulse checks a top source every few seconds, rotating through company blogs and the open internet. New stories drop straight into your catalog with a ● NEW badge.</p>
+      <div class="source-dots" id="sourceDots"></div>
+      <div class="live-log" id="liveLog"><p class="muted">Warming up the wire…</p></div>
+      <div class="bento">
+        <div class="bento-tile"><b id="bentoSources">${S.sourcesOk.length}</b><span>sources answering</span></div>
+        <div class="bento-tile"><b id="bentoNew">${LIVE.newCount}</b><span>new this session</span></div>
+        <div class="bento-tile"><b>12s</b><span>between live checks</span></div>
+        <div class="bento-tile"><b>${TOPICS.length - 1}</b><span>topic universes</span></div>
+      </div>
     </div>
   </section>
 
@@ -619,6 +652,7 @@ function renderTicker(){
   $("#tickerTrack").innerHTML = html + html; // duplicated for a seamless loop
 }
 function route(){
+  cancelGlobe();
   const hash = location.hash || "#/";
   document.title = "AI Pulse — Latest AI News, GenAI, LLM Agents, Quantum & More";
   document.querySelectorAll("[data-nav]").forEach(n => n.classList.remove("active"));
@@ -628,6 +662,7 @@ function route(){
   else if (nav === "explore") viewExplore();
   else if (nav === "saved") viewSaved();
   else viewHome();
+  initGlobe(); initReveal(); paintLive();
 }
 window.addEventListener("hashchange", () => { route(); if (!location.hash.startsWith("#/article/")) window.scrollTo({ top: 0 }); });
 
@@ -713,6 +748,7 @@ $("#themeBtn").onclick = () => {
   $("#themeBtn").textContent = next === "dark" ? "🌙" : "☀️";
 };
 $("#refreshBtn").onclick = () => loadNews(true);
+$("#newStoriesBtn").onclick = e => { e.target.classList.remove("show"); route(); window.scrollTo({ top: 0, behavior: "smooth" }); };
 $("#bottomRefresh").onclick = () => { loadNews(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
 $("#toTop").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
 window.addEventListener("scroll", () => {
@@ -730,8 +766,199 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=3").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=4").catch(() => {});
 
+
+/* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
+const HUBS = [
+  ["OpenAI · Anthropic", 37.77, -122.42], ["Google · NVIDIA", 37.42, -122.08],
+  ["Microsoft", 47.64, -122.13], ["Meta", 37.48, -122.15],
+  ["MIT · Boston", 42.36, -71.09], ["New York", 40.71, -74.01],
+  ["Toronto", 43.65, -79.38], ["DeepMind · London", 51.53, -0.12],
+  ["Mistral · Paris", 48.85, 2.35], ["Bengaluru", 12.97, 77.59],
+  ["Beijing", 39.90, 116.40], ["Tokyo", 35.68, 139.69],
+  ["Sydney", -33.87, 151.21], ["São Paulo", -23.55, -46.63],
+];
+const SOURCE_HUB = {
+  "Hacker News": 0, "DEV Community": 5, "GDELT": 5, "OpenAI": 0, "Anthropic": 0,
+  "Google DeepMind": 7, "Google AI": 1, "Microsoft AI": 2, "NVIDIA": 1, "Meta AI": 3,
+  "Apple ML Research": 1, "AWS Machine Learning": 2, "Hugging Face": 8,
+  "Hugging Face Papers": 8, "GitHub Trending": 0, "TechCrunch AI": 0,
+  "VentureBeat AI": 0, "MIT News AI": 4, "The Verge AI": 5, "WIRED AI": 0,
+  "arXiv API": 5, "OpenAlex": 7,
+};
+const LIVE = { newCount: 0, log: [], active: "", nextIn: 12, idx: 0, busy: false };
+let globeRAF = null, globePulses = [];
+
+function paintLive(){
+  const dots = $("#sourceDots"), log = $("#liveLog");
+  if (dots){
+    const names = [...new Set([...S.sourcesOk, LIVE.active].filter(Boolean))].slice(0, 14);
+    dots.innerHTML = names.map(n =>
+      `<span class="source-dot ${n === LIVE.active ? "active" : ""}"><i></i>${esc(n)}</span>`).join("")
+      || `<span class="muted">Connecting to sources…</span>`;
+  }
+  if (log && LIVE.log.length)
+    log.innerHTML = LIVE.log.slice(0, 5).map(l =>
+      `<div class="live-row"><span>${l.time}</span><b>${esc(l.source)}</b>
+       <span class="${l.added ? "added" : "muted"}">${l.added ? `+${l.added} new ●` : "checked ✓"}</span></div>`).join("");
+  const bn = $("#bentoNew"); if (bn) bn.textContent = LIVE.newCount;
+  const bs = $("#bentoSources"); if (bs) bs.textContent = S.sourcesOk.length;
+}
+function mergeLive(articles){
+  const keys = new Set(S.articles.flatMap(a => [a.url, a.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 70)]));
+  const fresh = [];
+  for (const a of articles){
+    const k = a.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 70);
+    if (keys.has(a.url) || keys.has(k)) continue;
+    a.fresh = true; fresh.push(a); keys.add(a.url); keys.add(k);
+  }
+  if (fresh.length){
+    S.articles = [...fresh, ...S.articles].slice(0, 420);
+    LIVE.newCount += fresh.length;
+    renderTicker();
+  }
+  return fresh;
+}
+function liveJobs(){
+  return [
+    ["Hacker News", () => fromHN()], ["DEV Community", () => fromDEV()],
+    ["GDELT", () => fromGDELT()], ["Hugging Face Papers", () => fromHuggingFace()],
+    ["GitHub Trending", () => fromGitHubTrending()], ["OpenAlex", () => fromOpenAlex()],
+    ...RSS_FEEDS.map(([n, f]) => [n, () => fromRSS(n, f)]),
+  ];
+}
+async function liveCheck(){
+  if (LIVE.busy || document.hidden || !S.loaded) return;
+  LIVE.busy = true;
+  const jobs = liveJobs();
+  const [name, run] = jobs[LIVE.idx++ % jobs.length];
+  LIVE.active = name; paintLive();
+  const hub = HUBS[SOURCE_HUB[name] ?? 0];
+  globePulses.push({ lat: hub[1], lon: hub[2], t: performance.now(), label: name });
+  const legend = $("#globeLegend");
+  if (legend) legend.textContent = `📡 Fetching now: ${name} · ${hub[0]}`;
+  try {
+    const fresh = mergeLive(await run());
+    if (!S.sourcesOk.includes(name)) S.sourcesOk.push(name);
+    LIVE.log.unshift({ time: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }), source: name, added: fresh.length });
+    if (fresh.length && (location.hash === "#/" || location.hash === "")){
+      if (scrollY < 1100 && document.activeElement?.id !== "searchInput"){
+        const y = scrollY; viewHome(); initGlobe(); initReveal(); paintLive(); scrollTo(0, y);
+      } else {
+        const btn = $("#newStoriesBtn");
+        if (btn){ btn.textContent = `↑ ${fresh.length} new ${fresh.length === 1 ? "story" : "stories"} just landed`; btn.classList.add("show"); }
+      }
+    }
+  } catch { LIVE.log.unshift({ time: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }), source: name, added: 0 }); }
+  LIVE.log = LIVE.log.slice(0, 8);
+  LIVE.active = ""; LIVE.busy = false; paintLive();
+}
+setInterval(() => {           // per-second countdown, check every 12 seconds
+  LIVE.nextIn--;
+  const el = $("#liveCountdown");
+  if (el) el.textContent = LIVE.busy ? `checking ${LIVE.active}…` : `next check in ${Math.max(0, LIVE.nextIn)}s`;
+  if (LIVE.nextIn <= 0){ LIVE.nextIn = 12; liveCheck(); }
+}, 1000);
+
+/* globe: dotted sphere, glowing hubs, fetch pulses, drag to spin */
+function cancelGlobe(){ if (globeRAF) cancelAnimationFrame(globeRAF); globeRAF = null; }
+function initGlobe(){
+  const canvas = $("#globe"); if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const size = canvas.clientWidth || 320;
+  canvas.width = size * dpr; canvas.height = size * dpr;
+  const R = size * 0.42 * dpr, cx = canvas.width / 2, cy = canvas.height / 2;
+  // fibonacci dotted sphere
+  const dots = [], N = 850, GA = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++){
+    const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = GA * i;
+    dots.push([Math.cos(th) * r, y, Math.sin(th) * r]);
+  }
+  let rotY = 0.6, rotX = 0.32, vel = 0.0035, dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    rotY += (e.clientX - lastX) * 0.008; rotX += (e.clientY - lastY) * 0.005;
+    rotX = Math.max(-1.1, Math.min(1.1, rotX)); vel = (e.clientX - lastX) * 0.0006;
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  canvas.addEventListener("pointerup", () => dragging = false);
+  const project = (lat, lon) => {
+    const la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
+    let x = Math.cos(la) * Math.sin(lo), y = Math.sin(la), z = Math.cos(la) * Math.cos(lo);
+    const x1 = x * Math.cos(rotY) + z * Math.sin(rotY), z1 = -x * Math.sin(rotY) + z * Math.cos(rotY);
+    const y2 = y * Math.cos(rotX) - z1 * Math.sin(rotX), z2 = y * Math.sin(rotX) + z1 * Math.cos(rotX);
+    return [cx + x1 * R, cy - y2 * R, z2];
+  };
+  const dark = () => document.documentElement.dataset.theme === "dark";
+  function frame(now){
+    if (!document.body.contains(canvas)) return;
+    if (!dragging){ rotY += vel; vel += (0.0035 - vel) * 0.01; }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const glow = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.25);
+    glow.addColorStop(0, "rgba(124,92,255,.34)"); glow.addColorStop(0.75, "rgba(0,212,255,.10)"); glow.addColorStop(1, "rgba(0,212,255,0)");
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, R * 1.25, 0, 7); ctx.fill();
+    ctx.strokeStyle = dark() ? "rgba(140,170,255,.35)" : "rgba(90,80,220,.4)";
+    ctx.lineWidth = 1.2 * dpr; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+    // graticule
+    ctx.strokeStyle = dark() ? "rgba(120,150,255,.13)" : "rgba(90,80,220,.16)"; ctx.lineWidth = dpr;
+    for (let lon = -180; lon < 180; lon += 30){
+      ctx.beginPath();
+      for (let lat = -90; lat <= 90; lat += 6){ const [x, y, z] = project(lat, lon); if (z > -0.15) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.stroke();
+    }
+    for (let lat = -60; lat <= 60; lat += 30){
+      ctx.beginPath();
+      for (let lon = -180; lon <= 180; lon += 6){ const [x, y, z] = project(lat, lon); if (z > -0.15) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.stroke();
+    }
+    // dotted sphere
+    const cy1 = Math.cos(rotY), sy1 = Math.sin(rotY), cx1 = Math.cos(rotX), sx1 = Math.sin(rotX);
+    for (const [x, y, z] of dots){
+      const x1 = x * cy1 + z * sy1, z1 = -x * sy1 + z * cy1;
+      const y2 = y * cx1 - z1 * sx1, z2 = y * sx1 + z1 * cx1;
+      if (z2 < 0.02) continue;
+      ctx.fillStyle = `rgba(0,212,255,${0.10 + z2 * 0.5})`;
+      ctx.beginPath(); ctx.arc(cx + x1 * R, cy - y2 * R, (0.7 + z2 * 1.1) * dpr, 0, 7); ctx.fill();
+    }
+    // hubs
+    ctx.font = `600 ${11 * dpr}px Inter, sans-serif`; ctx.textAlign = "center";
+    for (const [label, lat, lon] of HUBS){
+      const [x, y, z] = project(lat, lon);
+      if (z < 0.12) continue;
+      const pulse = 1 + Math.sin(now / 420 + lat) * 0.35;
+      ctx.fillStyle = "rgba(255,176,32,.25)";
+      ctx.beginPath(); ctx.arc(x, y, 9 * pulse * dpr, 0, 7); ctx.fill();
+      ctx.fillStyle = "#ffb020";
+      ctx.beginPath(); ctx.arc(x, y, 3.2 * dpr, 0, 7); ctx.fill();
+      if (z > 0.72){ ctx.fillStyle = dark() ? "rgba(238,242,255,.92)" : "rgba(16,22,46,.9)"; ctx.fillText(label, x, y - 13 * dpr); }
+    }
+    // fetch pulses: expanding rings where stories are being fetched
+    globePulses = globePulses.filter(p => now - p.t < 2600);
+    for (const p of globePulses){
+      const [x, y, z] = project(p.lat, p.lon); if (z < 0) continue;
+      const age = (now - p.t) / 2600;
+      ctx.strokeStyle = `rgba(46,230,168,${1 - age})`; ctx.lineWidth = 2 * dpr;
+      ctx.beginPath(); ctx.arc(x, y, (6 + age * 46) * dpr, 0, 7); ctx.stroke();
+      ctx.fillStyle = "#2ee6a8"; ctx.beginPath(); ctx.arc(x, y, 4.5 * dpr, 0, 7); ctx.fill();
+    }
+    globeRAF = requestAnimationFrame(frame);
+  }
+  globeRAF = requestAnimationFrame(frame);
+}
+/* Apple-style scroll reveal */
+function initReveal(){
+  const els = document.querySelectorAll(".reveal:not(.in)");
+  if (!("IntersectionObserver" in window)){ els.forEach(e => e.classList.add("in")); return; }
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); }
+  }), { threshold: 0.12 });
+  els.forEach(e => io.observe(e));
+}
+
+/* boot (after globe + live wire definitions) */
 persist();
 route();          // instant shell + skeletons
-loadNews();       // then live stories stream in
+loadNews();       // then live stories stream in, live wire keeps checking every 12s

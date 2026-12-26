@@ -21,6 +21,8 @@ startups and tools.
 - **Explore page** — deeper findings: topic universes with live momentum bars,
   trending-word cloud from current headlines, research & papers (arXiv),
   launches/tools/money, AI flashcards, and a 5-step learning path.
+- **🌍 Revolving globe** — a draggable dotted globe with glowing hubs (OpenAI/Anthropic SF, DeepMind London, Toronto, Bengaluru, Beijing…); a green pulse rings the exact place being fetched, live.
+- **⚡ Live wire** — every 12 seconds AI Pulse checks the next top source in rotation (company blogs from Google, Microsoft, NVIDIA, Meta, Anthropic, Apple, AWS + the open internet), with a per-second countdown, a live check log, and new stories dropping into the catalog with a ● NEW badge. Full sweep every 5 minutes.
 - **Search & filters** — instant search (`/` shortcut), topic chips with live
   counts, and Trending / Latest / For You sorting.
 
