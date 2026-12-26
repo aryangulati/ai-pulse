@@ -1,14 +1,13 @@
 /* AI Pulse — Firebase config for Google sign-in + cloud sync.
-   Paste your Firebase web app config below (it is a public identifier,
-   safe to commit — security comes from Firebase Auth + Firestore rules).
-   Setup: console.firebase.google.com → create project → Authentication →
-   enable Google → add authorized domain aryangulati.github.io →
-   Firestore Database → create → Project settings → Your apps → Web app.
-   Then replace null with your config object, e.g.
-   window.FIREBASE_CONFIG = {
-     apiKey: "AIza...", authDomain: "ai-pulse-xxxx.firebaseapp.com",
-     projectId: "ai-pulse-xxxx", storageBucket: "ai-pulse-xxxx.appspot.com",
-     messagingSenderId: "123456789", appId: "1:123456789:web:abcdef"
-   };
-*/
-window.FIREBASE_CONFIG = null;
+   Public web identifier (safe to commit): security comes from Firebase
+   Auth + Firestore rules (each user can only read/write their own doc).
+   Project: ai-pulse (ai-pulse-5db8e), set up 2026-12-26. */
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCNqgFSQdD2rKLskujT4EP2dVD6ilFLCZc",
+  authDomain: "ai-pulse-5db8e.firebaseapp.com",
+  projectId: "ai-pulse-5db8e",
+  storageBucket: "ai-pulse-5db8e.firebasestorage.app",
+  messagingSenderId: "70636665044",
+  appId: "1:70636665044:web:cc60ccb6ce8b3b0786e341",
+  measurementId: "G-EPJ71PY4BF"
+};
