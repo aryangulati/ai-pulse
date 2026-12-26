@@ -409,3 +409,20 @@ img{max-width:100%}
   .bento{grid-template-columns:1fr 1fr}
   .live-row{grid-template-columns:78px 1fr auto;font-size:12.5px}
 }
+
+/* globe zoom controls */
+.globe-wrap{position:relative;width:min(430px,86vw);margin:4px auto 0}
+.globe-wrap #globe{width:100%}
+.zoom-controls{
+  position:absolute;right:2px;bottom:14px;display:flex;flex-direction:column;align-items:center;gap:5px;
+  background:color-mix(in srgb,var(--bg2) 82%,transparent);backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:16px;padding:7px 6px;box-shadow:var(--shadow);
+}
+.zoom-controls button{
+  width:38px;height:38px;border-radius:12px;border:1px solid var(--line);
+  background:var(--card2);font-size:19px;font-weight:800;line-height:1;transition:.2s;
+}
+.zoom-controls button:hover{border-color:var(--cyan);transform:scale(1.08)}
+.zoom-controls button:active{transform:scale(.94)}
+#zoomLabel{font-size:11px;font-weight:800;color:var(--cyan);font-variant-numeric:tabular-nums}
+@media(max-width:760px){.globe-wrap{width:min(340px,88vw)}}

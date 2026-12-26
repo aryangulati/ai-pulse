@@ -401,8 +401,16 @@ function viewHome(){
   <section class="showcase reveal">
     <div class="globe-card">
       <div class="globe-head"><h2>🌍 Fetching from the whole planet</h2>
-      <p>Every pulse is a place AI Pulse is scanning right now — company labs, newsrooms and research hubs. Drag the globe to spin it.</p></div>
-      <canvas id="globe" width="640" height="640" aria-label="Revolving globe showing where AI stories are fetched from"></canvas>
+      <p>Every pulse is a place AI Pulse is scanning right now — company labs, newsrooms and research hubs. Drag to spin · pinch, scroll or double-tap to zoom into the 3D world map.</p></div>
+      <div class="globe-wrap">
+        <canvas id="globe" width="640" height="640" aria-label="Revolving 3D world globe showing where AI stories are fetched from. Drag to spin, pinch or scroll to zoom."></canvas>
+        <div class="zoom-controls">
+          <button type="button" data-zoom="in" aria-label="Zoom globe in">+</button>
+          <span id="zoomLabel">100%</span>
+          <button type="button" data-zoom="out" aria-label="Zoom globe out">−</button>
+          <button type="button" data-zoom="reset" aria-label="Reset globe view">⟲</button>
+        </div>
+      </div>
       <div class="globe-legend" id="globeLegend">📍 San Francisco · London · Toronto · Paris · Bengaluru · Beijing · Tokyo</div>
     </div>
     <div class="live-card">
@@ -766,7 +774,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=4").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=5").catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -863,6 +871,30 @@ setInterval(() => {           // per-second countdown, check every 12 seconds
 
 /* globe: dotted sphere, glowing hubs, fetch pulses, drag to spin */
 function cancelGlobe(){ if (globeRAF) cancelAnimationFrame(globeRAF); globeRAF = null; }
+const LAND = [
+  [[-168,66],[-140,70],[-125,71],[-110,68],[-95,69],[-85,66],[-80,62],[-78,58],[-65,50],[-55,47],[-65,44],[-70,42],[-74,40],[-76,35],[-80,32],[-81,26],[-84,30],[-89,30],[-94,29],[-97,26],[-97,22],[-94,18],[-90,21],[-87,21],[-88,16],[-83,9],[-79,9],[-83,15],[-90,14],[-95,16],[-102,18],[-105,20],[-110,24],[-114,29],[-118,34],[-123,38],[-124,46],[-130,54],[-140,60],[-155,60],[-165,60]],
+  [[-58,64],[-45,60],[-32,68],[-22,70],[-25,76],[-45,80],[-60,76],[-55,70]],
+  [[-79,9],[-72,12],[-64,10],[-52,5],[-44,-3],[-35,-8],[-39,-13],[-40,-22],[-48,-26],[-52,-33],[-58,-39],[-62,-41],[-65,-45],[-67,-50],[-68,-55],[-71,-54],[-74,-50],[-73,-44],[-72,-37],[-70,-30],[-70,-20],[-75,-15],[-79,-8],[-80,-4],[-80,1],[-77,4]],
+  [[-17,15],[-10,31],[0,36],[10,37],[20,32],[30,31],[33,27],[35,24],[38,20],[40,15],[43,12],[48,11],[51,12],[48,5],[42,-2],[40,-10],[39,-18],[36,-22],[33,-27],[28,-33],[20,-35],[17,-32],[15,-27],[12,-18],[13,-12],[9,-1],[9,4],[4,6],[-3,5],[-8,5],[-13,8],[-17,12]],
+  [[-9,43],[-9,37],[-2,37],[3,42],[7,44],[10,44],[12,46],[18,40],[19,42],[23,36],[26,38],[30,36],[36,36],[42,38],[48,30],[50,26],[55,24],[58,23],[60,25],[66,25],[72,20],[76,10],[77,8],[80,13],[84,19],[88,22],[92,21],[94,17],[97,16],[100,8],[103,2],[104,9],[107,12],[109,15],[106,20],[110,20],[114,22],[118,25],[122,28],[121,32],[122,37],[126,38],[129,33],[132,33],[135,35],[138,36],[140,40],[142,45],[140,48],[142,52],[150,55],[156,52],[160,55],[162,60],[170,66],[178,65],[170,70],[150,70],[130,72],[110,74],[95,76],[80,73],[66,69],[50,68],[40,67],[32,70],[20,70],[12,65],[5,60],[5,58],[0,52],[-2,50],[-5,48],[-2,44]],
+  [[-5,50],[-3,53],[-5,56],[-3,58],[-1,57],[0,53],[1,51]],
+  [[130,31],[133,34],[137,35],[140,36],[141,40],[142,44],[140,42],[139,38],[135,34],[131,33]],
+  [[95,5],[100,0],[105,-6],[110,-7],[115,-8],[120,-9],[125,-9],[130,-8],[136,-2],[141,-3],[146,-6],[150,-9],[145,-8],[138,-7],[132,-4],[125,-1],[119,-1],[113,1],[107,6],[100,7]],
+  [[113,-22],[114,-28],[115,-34],[118,-35],[124,-33],[130,-32],[132,-32],[136,-35],[140,-38],[145,-38],[150,-37],[153,-32],[153,-27],[151,-24],[149,-20],[146,-19],[143,-15],[142,-11],[142,-14],[140,-18],[136,-15],[135,-12],[132,-11],[130,-13],[126,-14],[122,-17],[118,-20],[114,-21]],
+  [[167,-46],[171,-44],[174,-41],[176,-38],[178,-37],[175,-37],[173,-39],[169,-43],[166,-46]],
+];
+function isLand(lat, lon){
+  if (lat < -63) return true; // Antarctica
+  for (const poly of LAND){
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++){
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
 function initGlobe(){
   const canvas = $("#globe"); if (!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -871,12 +903,37 @@ function initGlobe(){
   canvas.width = size * dpr; canvas.height = size * dpr;
   const R = size * 0.42 * dpr, cx = canvas.width / 2, cy = canvas.height / 2;
   // fibonacci dotted sphere
-  const dots = [], N = 850, GA = Math.PI * (3 - Math.sqrt(5));
+  const dots = [], N = 2600, GA = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < N; i++){
     const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = GA * i;
-    dots.push([Math.cos(th) * r, y, Math.sin(th) * r]);
+    const x = Math.cos(th) * r, z = Math.sin(th) * r;
+    const lat = Math.asin(y) * 180 / Math.PI, lon = Math.atan2(x, z) * 180 / Math.PI;
+    dots.push([x, y, z, isLand(lat, lon)]);
   }
   let rotY = 0.6, rotX = 0.32, vel = 0.0035, dragging = false, lastX = 0, lastY = 0;
+  let zoom = 1, targetZoom = 1;
+  const zoomLabel = $("#zoomLabel");
+  const setZoom = z => { targetZoom = Math.max(1, Math.min(2.8, z));
+    if (zoomLabel) zoomLabel.textContent = Math.round(targetZoom * 100) + "%"; };
+  canvas.parentElement.querySelectorAll("[data-zoom]").forEach(b => b.onclick = () =>
+    setZoom(b.dataset.zoom === "in" ? targetZoom * 1.35 : b.dataset.zoom === "out" ? targetZoom / 1.35 : 1));
+  canvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(targetZoom * (e.deltaY < 0 ? 1.12 : 0.89)); }, { passive: false });
+  canvas.addEventListener("dblclick", () => setZoom(targetZoom > 1.4 ? 1 : 2.1));
+  const pointers = new Map(); let pinchDist = 0;
+  canvas.addEventListener("pointerdown", e => pointers.set(e.pointerId, [e.clientX, e.clientY]));
+  canvas.addEventListener("pointermove", e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2){
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinchDist) setZoom(targetZoom * d / pinchDist);
+      pinchDist = d; dragging = false;
+    }
+  });
+  const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinchDist = 0; };
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
   canvas.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener("pointermove", e => {
     if (!dragging) return;
@@ -890,18 +947,19 @@ function initGlobe(){
     let x = Math.cos(la) * Math.sin(lo), y = Math.sin(la), z = Math.cos(la) * Math.cos(lo);
     const x1 = x * Math.cos(rotY) + z * Math.sin(rotY), z1 = -x * Math.sin(rotY) + z * Math.cos(rotY);
     const y2 = y * Math.cos(rotX) - z1 * Math.sin(rotX), z2 = y * Math.sin(rotX) + z1 * Math.cos(rotX);
-    return [cx + x1 * R, cy - y2 * R, z2];
+    return [cx + x1 * R * zoom, cy - y2 * R * zoom, z2];
   };
   const dark = () => document.documentElement.dataset.theme === "dark";
   function frame(now){
     if (!document.body.contains(canvas)) return;
-    if (!dragging){ rotY += vel; vel += (0.0035 - vel) * 0.01; }
+    zoom += (targetZoom - zoom) * 0.12;
+    if (!dragging){ rotY += vel / zoom; vel += (0.0035 - vel) * 0.01; }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const glow = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.25);
     glow.addColorStop(0, "rgba(124,92,255,.34)"); glow.addColorStop(0.75, "rgba(0,212,255,.10)"); glow.addColorStop(1, "rgba(0,212,255,0)");
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, R * 1.25, 0, 7); ctx.fill();
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, R * zoom * 1.25, 0, 7); ctx.fill();
     ctx.strokeStyle = dark() ? "rgba(140,170,255,.35)" : "rgba(90,80,220,.4)";
-    ctx.lineWidth = 1.2 * dpr; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+    ctx.lineWidth = 1.2 * dpr; ctx.beginPath(); ctx.arc(cx, cy, R * zoom, 0, 7); ctx.stroke();
     // graticule
     ctx.strokeStyle = dark() ? "rgba(120,150,255,.13)" : "rgba(90,80,220,.16)"; ctx.lineWidth = dpr;
     for (let lon = -180; lon < 180; lon += 30){
@@ -916,12 +974,29 @@ function initGlobe(){
     }
     // dotted sphere
     const cy1 = Math.cos(rotY), sy1 = Math.sin(rotY), cx1 = Math.cos(rotX), sx1 = Math.sin(rotX);
-    for (const [x, y, z] of dots){
+    for (const [x, y, z, land] of dots){
       const x1 = x * cy1 + z * sy1, z1 = -x * sy1 + z * cy1;
       const y2 = y * cx1 - z1 * sx1, z2 = y * sx1 + z1 * cx1;
       if (z2 < 0.02) continue;
-      ctx.fillStyle = `rgba(0,212,255,${0.10 + z2 * 0.5})`;
-      ctx.beginPath(); ctx.arc(cx + x1 * R, cy - y2 * R, (0.7 + z2 * 1.1) * dpr, 0, 7); ctx.fill();
+      if (land){
+        ctx.fillStyle = `rgba(46,230,168,${0.25 + z2 * 0.75})`;
+        ctx.beginPath(); ctx.arc(cx + x1 * R * zoom, cy - y2 * R * zoom, (0.9 + z2 * 1.5) * dpr * Math.sqrt(zoom), 0, 7); ctx.fill();
+      } else {
+        ctx.fillStyle = `rgba(0,140,255,${0.05 + z2 * 0.22})`;
+        ctx.beginPath(); ctx.arc(cx + x1 * R * zoom, cy - y2 * R * zoom, (0.6 + z2 * 0.9) * dpr, 0, 7); ctx.fill();
+      }
+    }
+    // continent coastlines (3D world map outlines)
+    ctx.strokeStyle = dark() ? "rgba(120,255,210,.55)" : "rgba(0,150,110,.6)";
+    ctx.lineWidth = 1.1 * dpr;
+    for (const poly of LAND){
+      ctx.beginPath(); let pen = false;
+      for (const [lon, lat] of [...poly, poly[0]]){
+        const [x, y, z] = project(lat, lon);
+        if (z > 0.03){ pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; }
+        else pen = false;
+      }
+      ctx.stroke();
     }
     // hubs
     ctx.font = `600 ${11 * dpr}px Inter, sans-serif`; ctx.textAlign = "center";
