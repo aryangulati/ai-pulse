@@ -693,13 +693,18 @@ function viewWelcome(){
   const top = [...S.articles].sort((a, b) => b.score - a.score).slice(0, 3);
   $("#app").innerHTML = `
   <section class="welcome-hero reveal">
-    <span class="tag">⚡ Live AI news · updated every 12 seconds</span>
+    <span class="graffiti g1">FRESH!</span><span class="graffiti g2">no FOMO ✦</span>
+    <span class="graffiti g3">GEN-AI →</span><span class="graffiti g4">← agents!!</span>
+    <span class="graffiti g5">100% LIVE</span><span class="graffiti g6">⚡⚡⚡</span>
+    <span class="tag tag-neon">⚡ Live AI news · updated every 12 seconds</span>
     <h1>The AI world,<br><span class="grad">on your pulse.</span></h1>
     <p class="welcome-sub">GenAI, LLM agents, quantum, AI + VR, chips, robotics — every big story from
       20+ sources and the official blogs of OpenAI, Google, Microsoft, NVIDIA, Meta, Anthropic & Apple,
       in one beautiful catalog.</p>
+    <div class="cta-wrap"><span class="cta-arrow">tap this!! ↘</span>
     <button class="btn google-btn welcome-cta" id="welcomeGoogle">
       <span class="g-logo">G</span> Continue with Google — it's free</button>
+    <span class="cta-stamp">NO SIGNUP = NO PULSE</span></div>
     <p class="welcome-note">One tap · no password · your XP, saves & follows sync everywhere</p>
     <div class="welcome-stats">
       <div><b>${S.articles.length || "200+"}</b><small>stories live now</small></div>
@@ -708,6 +713,9 @@ function viewWelcome(){
       <div><b>10</b><small>chat types</small></div>
     </div>
   </section>
+  <div class="marquee" aria-hidden="true"><div class="marquee-track">
+    ${"GENAI ✦ LLM AGENTS ✦ QUANTUM ✦ AI + VR ✦ ROBOTICS ✦ AI CHIPS ✦ OPENAI ✦ ANTHROPIC ✦ DEEPSEEK ✦ HINGLISH MODE ✦ ".repeat(2)}
+  </div></div>
   ${top.length ? `<section class="panel reveal"><div class="panel-head"><h2>🔥 Happening right now</h2>
     <span class="tag">Sign in to read</span></div>
     <div class="teaser-list">${top.map(a => `
@@ -910,7 +918,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=14").then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=15").then(r => r.update()).catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */

@@ -665,3 +665,87 @@ body.gated #toTop, body.gated #newStoriesBtn, body.gated .topnav{display:none !i
   .ob-grid{grid-template-columns:repeat(2,1fr)}
   .ob-actions .btn{min-width:0;flex:1}
 }
+
+/* ===== cyberpunk graffiti welcome ===== */
+.welcome-hero{position:relative;isolation:isolate}
+.welcome-hero::before{
+  content:"";position:absolute;inset:-30px -6vw auto;height:560px;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(420px 260px at 12% 22%,rgba(255,44,214,.34),transparent 65%),
+    radial-gradient(460px 300px at 88% 16%,rgba(0,229,255,.32),transparent 65%),
+    radial-gradient(380px 260px at 50% 88%,rgba(124,92,255,.36),transparent 65%);
+  filter:blur(6px);
+}
+.welcome-hero::after{
+  content:"";position:absolute;inset:auto -6vw -10px;height:230px;z-index:-1;pointer-events:none;opacity:.5;
+  background:
+    linear-gradient(transparent 0,rgba(0,229,255,.16) 100%),
+    repeating-linear-gradient(90deg,rgba(0,229,255,.35) 0 1px,transparent 1px 54px),
+    repeating-linear-gradient(0deg,rgba(255,44,214,.28) 0 1px,transparent 1px 34px);
+  transform:perspective(420px) rotateX(58deg);transform-origin:bottom;
+  mask-image:linear-gradient(to top,black 30%,transparent);
+}
+.welcome-hero h1{
+  text-transform:uppercase;
+  text-shadow:3px 3px 0 rgba(255,44,214,.75),-3px -2px 0 rgba(0,229,255,.7),0 0 42px rgba(124,92,255,.45);
+  animation:glitchShift 4.5s infinite;
+}
+@keyframes glitchShift{
+  0%,91%,100%{transform:none}
+  92%{transform:translate(2px,-1px) skewX(-2deg)}
+  94%{transform:translate(-3px,1px)}
+  96%{transform:translate(1px,0) skewX(1.5deg)}
+}
+.tag-neon{border-color:#00e5ff;color:#a5f3fc;box-shadow:0 0 18px rgba(0,229,255,.45),inset 0 0 12px rgba(0,229,255,.18)}
+.graffiti{
+  position:absolute;font-family:"Comic Sans MS","Segoe Print",cursive;font-weight:900;letter-spacing:.5px;
+  pointer-events:none;z-index:2;text-shadow:2px 2px 0 rgba(0,0,0,.55);
+}
+.g1{top:16px;left:2%;color:#ffe600;font-size:30px;transform:rotate(-11deg)}
+.g2{top:64px;right:1%;color:#ff2cd6;font-size:24px;transform:rotate(8deg)}
+.g3{top:44%;left:-1%;color:#00e5ff;font-size:21px;transform:rotate(-6deg)}
+.g4{top:52%;right:0;color:#7CFC00;font-size:22px;transform:rotate(5deg)}
+.g5{bottom:118px;left:4%;color:#ff7a18;font-size:20px;transform:rotate(7deg);
+  border:3px solid #ff7a18;border-radius:8px;padding:2px 10px}
+.g6{bottom:150px;right:5%;color:#ffe600;font-size:26px;transform:rotate(-9deg)}
+.cta-wrap{position:relative;display:inline-block;margin-top:6px}
+.cta-arrow{position:absolute;top:-34px;right:-8px;font-family:"Comic Sans MS",cursive;font-weight:900;
+  color:#ffe600;font-size:19px;transform:rotate(7deg);text-shadow:2px 2px 0 rgba(0,0,0,.6);white-space:nowrap}
+.cta-stamp{position:absolute;bottom:-17px;left:50%;transform:translateX(-50%) rotate(-3deg);white-space:nowrap;
+  font-weight:900;font-size:12.5px;letter-spacing:2px;color:#ff2cd6;border:2.5px solid #ff2cd6;
+  border-radius:6px;padding:3px 12px;background:rgba(10,6,24,.72);box-shadow:0 0 16px rgba(255,44,214,.5)}
+.welcome-cta{position:relative;animation:ctaPulse 1.9s infinite}
+@keyframes ctaPulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(0,229,255,.55),0 14px 34px rgba(0,0,0,.35)}
+  50%{box-shadow:0 0 0 13px rgba(0,229,255,0),0 14px 34px rgba(0,0,0,.35)}
+}
+.welcome-stats div{border:1.5px solid rgba(0,229,255,.4);box-shadow:0 0 18px rgba(0,229,255,.14);
+  background:linear-gradient(160deg,rgba(0,229,255,.1),rgba(255,44,214,.08))}
+.welcome-stats div:nth-child(odd){transform:rotate(-1.2deg)}
+.welcome-stats div:nth-child(even){transform:rotate(1.2deg)}
+.marquee{overflow:hidden;margin:8px -4vw 26px;padding:11px 0;transform:rotate(-1.4deg);
+  background:linear-gradient(90deg,#ff2cd6,#7c5cff,#00e5ff);box-shadow:0 10px 34px rgba(255,44,214,.35)}
+.marquee-track{display:inline-block;white-space:nowrap;font-family:"Space Grotesk";font-weight:800;
+  letter-spacing:2.5px;color:#0b0618;font-size:15px;animation:marqueeMove 22s linear infinite}
+@keyframes marqueeMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.welcome-card{position:relative;overflow:hidden}
+.welcome-card::after{content:"";position:absolute;right:-34px;top:-34px;width:110px;height:110px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,44,214,.34),transparent 68%)}
+.welcome-card:nth-child(odd){transform:rotate(-.8deg)}
+.welcome-card:nth-child(even){transform:rotate(.8deg)}
+.welcome-card:hover{transform:rotate(0) translateY(-5px) scale(1.015);border-color:#00e5ff;
+  box-shadow:0 0 26px rgba(0,229,255,.28)}
+.teaser{border-left:5px solid #ff2cd6}
+.teaser:nth-child(2){border-left-color:#00e5ff}
+.teaser:nth-child(3){border-left-color:#ffe600}
+.welcome-final h2{text-shadow:2.5px 2.5px 0 rgba(255,44,214,.65),-2.5px -2px 0 rgba(0,229,255,.6)}
+@media(max-width:760px){
+  .g1{font-size:22px;top:2px}.g2{font-size:17px;top:38px}
+  .g3,.g4{display:none}
+  .g5{font-size:15px;bottom:132px}.g6{font-size:19px;bottom:168px}
+  .cta-arrow{font-size:15px;top:-28px}
+  .welcome-hero h1{font-size:clamp(40px,12vw,58px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .welcome-hero h1,.welcome-cta,.marquee-track{animation:none}
+}
