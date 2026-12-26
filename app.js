@@ -909,7 +909,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=11").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=12").then(r => r.update()).catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
