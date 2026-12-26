@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -71,9 +71,24 @@
   <a href="#/saved" data-nav="saved"><span>🔖</span>Saved</a>
 </nav>
 <div id="toast" role="status" aria-live="polite"></div>
+<button id="chatFab" type="button" aria-label="Open Ask AI Pulse chat">💬<span class="fab-dot"></span></button>
+<section id="chatPanel" aria-label="Ask AI Pulse chat" hidden>
+  <header class="chat-panel-head">
+    <span class="chat-ava">⚡</span>
+    <div><b>Ask AI Pulse</b><small id="chatPanelSub">Live answers from today's AI news</small></div>
+    <button id="chatPanelClose" type="button" aria-label="Close chat">✕</button>
+  </header>
+  <div class="chat-types" id="chatTypes" role="tablist" aria-label="Chat type"></div>
+  <div class="chat-box fab-chat-box" id="fabChatBox"></div>
+  <div class="chat-suggest" id="chatSuggest"></div>
+  <form class="searchbar fab-ask-bar" id="fabAskForm">
+    <input id="fabAskInput" placeholder="Ask anything…" autocomplete="off">
+    <button class="btn" type="submit">Ask</button>
+  </form>
+</section>
 <button id="newStoriesBtn" type="button"></button>
 <button id="toTop" aria-label="Back to top">↑</button>
 
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

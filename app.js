@@ -790,7 +790,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=7").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=8").catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -1148,24 +1148,27 @@ function featureStripHTML(){
 
 /* --- 1. Ask AI Pulse (answers from the live catalog, with sources) --- */
 const CHAT = store.get("chat", []);
-function askAnswer(q){
+function askAnswer(q, type = CHAT_TYPES[0]){
   const words = q.toLowerCase().replace(/[^a-z0-9 ]/g, "").split(/\s+/)
     .filter(w => w.length > 2 && !"what whats the and for with about today latest news tell show give how why when who".includes(w));
-  const scored = S.articles.map(a => {
+  const pool = type.topic ? S.articles.filter(a => a.topic === type.topic) : S.articles;
+  const scored = pool.map(a => {
     const text = (a.title + " " + a.summary + " " + a.source).toLowerCase();
     let s = words.reduce((n, w) => n + (text.includes(w) ? (a.title.toLowerCase().includes(w) ? 3 : 1) : 0), 0);
+    if (type.keywords) s += type.keywords.reduce((n, w) => n + (text.includes(w) ? 1 : 0), 0);
     return { a, s: s * 10 + a.score / 12 };
   }).filter(x => x.s > 12).sort((x, y) => y.s - x.s).slice(0, 4);
   const top = scored.length ? scored.map(x => x.a)
-    : [...S.articles].sort((a, b) => b.score - a.score).slice(0, 4);
+    : [...pool].sort((a, b) => b.score - a.score).slice(0, 4);
+  const hing = S.hinglish || type.id === "hinglish";
   const lead = scored.length
-    ? (S.hinglish ? `Live catalog me is par ${top.length} strong stories mili. Seedhi baat ye hai:` :
-       `I found ${top.length} strong live stories on that. Here's the picture:`)
-    : (S.hinglish ? "Is par exact story nahi mili, lekin aaj ki sabse badi headlines ye hain:" :
+    ? (hing ? `${type.icon} ${type.name} mode: live catalog me ${top.length} strong stories mili. Seedhi baat ye hai:` :
+       `${type.icon} ${type.name}: I found ${top.length} strong live stories on that. Here's the picture:`)
+    : (hing ? "Is par exact story nahi mili, lekin is type ki sabse badi headlines ye hain:" :
        "No exact match in the live feed, so here are today's biggest stories instead:");
   const bullets = top.map(a => `• ${a.title} (${a.source}, ${timeAgo(a.ts)})`).join("\n");
   const take = WHY[top[0]?.topic] || "";
-  return { text: `${lead}\n${bullets}\n\n${S.hinglish ? "Matlab" : "Why it matters"}: ${take}`, sources: top.map(a => a.id) };
+  return { text: `${lead}\n${bullets}\n\n${hing ? "Matlab" : "Why it matters"}: ${take}`, sources: top.map(a => a.id) };
 }
 function viewAsk(){
   $("#app").innerHTML = `<section class="ask-wrap">
@@ -1197,16 +1200,16 @@ function chatBubbleHTML(m){
       `<a href="#/article/${a.id}">📰 ${esc(a.title.slice(0, 64))}… <small>${esc(a.source)}</small></a>`).join("")}</div>` : ""}
     </div></div>`;
 }
-function sendAsk(q){
+function sendAsk(q, boxId = "chatBox", type = CHAT_TYPES[0]){
   if (!q.trim()) return;
   CHAT.push({ role: "user", text: q });
-  const box = $("#chatBox");
+  const box = document.getElementById(boxId); if (!box) return;
   box.insertAdjacentHTML("beforeend", chatBubbleHTML(CHAT[CHAT.length - 1]));
   box.insertAdjacentHTML("beforeend", `<div class="chat-msg ai" id="typing"><span class="chat-ava">⚡</span><div class="chat-bubble typing"><i></i><i></i><i></i></div></div>`);
   box.scrollTop = 1e6;
   setTimeout(() => {
     document.getElementById("typing")?.remove();
-    const ans = askAnswer(q);
+    const ans = askAnswer(q, type);
     CHAT.push({ role: "ai", text: ans.text, sources: ans.sources });
     store.set("chat", CHAT.slice(-24));
     box.insertAdjacentHTML("beforeend", chatBubbleHTML(CHAT[CHAT.length - 1]));
@@ -1479,6 +1482,68 @@ $("#langBtn").onclick = () => {
   toast(S.hinglish ? "🇮🇳 Hinglish mode ON — seedhi baat, no bakwaas!" : "🇬🇧 English mode ON");
   route();
 };
+
+
+/* --- floating chat bubble (bottom-right) with chat-type selection --- */
+const CHAT_TYPES = [
+  { id:"general", icon:"🌐", name:"General", topic:null, sub:"Any AI question, all topics",
+    prompts:["What's the biggest AI news today?","What did OpenAI do this week?","Explain today's top story simply"] },
+  { id:"genai", icon:"✨", name:"Gen AI", topic:"genai", sub:"Image, video, music & text generation",
+    prompts:["Latest AI video generation news","Best new image models?","Gen AI tools to try today"] },
+  { id:"llm", icon:"🧠", name:"LLMs", topic:"llm", sub:"GPT, Claude, Gemini, open models",
+    prompts:["Latest LLM releases","Which model is winning?","Open-source model news"] },
+  { id:"agents", icon:"🤖", name:"AI Agents", topic:"agents", sub:"Autonomous agents & copilots",
+    prompts:["Latest AI agents news","Agents that code","Agent frameworks trending"] },
+  { id:"quantum", icon:"⚛️", name:"Quantum", topic:"quantum", sub:"Quantum computing + AI",
+    prompts:["Quantum breakthroughs","Quantum machine learning news"] },
+  { id:"vr", icon:"🥽", name:"AI + VR", topic:"vr", sub:"Glasses, headsets, spatial AI",
+    prompts:["AI glasses updates","VR headset news"] },
+  { id:"cloud", icon:"☁️", name:"AI Cloud", topic:"cloud", sub:"GPU cloud, inference, MLOps",
+    prompts:["AI cloud moves today","GPU shortage or surplus?"] },
+  { id:"coding", icon:"💻", name:"Coding", topic:null, sub:"Dev tools, repos, APIs",
+    keywords:["code","developer","api","github","open source","sdk","programming"],
+    prompts:["Trending AI repos","New coding tools","Open-source releases"] },
+  { id:"study", icon:"🎓", name:"Study & Career", topic:null, sub:"Learning, jobs, research careers",
+    keywords:["student","learn","course","job","career","research","paper","university"],
+    prompts:["AI research to learn from","Skills in demand","Papers worth reading"] },
+  { id:"hinglish", icon:"🇮🇳", name:"Hinglish", topic:null, sub:"Seedhi baat, Hinglish me",
+    prompts:["Aaj ki sabse badi AI khabar?","Agents matlab kya hota hai?","Paise kahan lag rahe hain AI me?"] },
+];
+let chatType = CHAT_TYPES[0];
+function paintChatTypes(){
+  const wrap = $("#chatTypes"); if (!wrap) return;
+  wrap.innerHTML = CHAT_TYPES.map(t =>
+    `<button type="button" role="tab" class="chat-type ${t.id === chatType.id ? "active" : ""}" data-chat-type="${t.id}">${t.icon} ${t.name}</button>`).join("");
+  $("#chatPanelSub").textContent = chatType.icon + " " + chatType.name + " · " + chatType.sub;
+  $("#chatSuggest").innerHTML = chatType.prompts.map(q =>
+    `<button type="button" class="prompt-chip" data-fab-ask="${esc(q)}">${esc(q)}</button>`).join("");
+}
+function paintFabChat(){
+  const box = $("#fabChatBox"); if (!box) return;
+  box.innerHTML = CHAT.length ? CHAT.slice(-14).map(m => chatBubbleHTML(m)).join("")
+    : `<div class="chat-msg ai"><span class="chat-ava">⚡</span><div class="chat-bubble">Hey! Pick a chat type above — General, Gen AI, Agents, Quantum, Hinglish… — then ask me anything about today's AI news 👇</div></div>`;
+  box.scrollTop = 1e6;
+}
+$("#chatFab").onclick = () => {
+  const panel = $("#chatPanel");
+  panel.hidden = !panel.hidden;
+  $("#chatFab").classList.toggle("open", !panel.hidden);
+  $("#chatFab").firstChild.textContent = panel.hidden ? "💬" : "✕";
+  if (!panel.hidden){ paintChatTypes(); paintFabChat(); setTimeout(() => $("#fabAskInput")?.focus(), 80); }
+};
+$("#chatPanelClose").onclick = () => $("#chatFab").click();
+document.addEventListener("click", e => {
+  const ct = e.target.closest("[data-chat-type]");
+  if (ct){ chatType = CHAT_TYPES.find(t => t.id === ct.dataset.chatType) || CHAT_TYPES[0]; paintChatTypes(); return; }
+  const fa = e.target.closest("[data-fab-ask]");
+  if (fa){ sendAsk(fa.dataset.fabAsk, "fabChatBox", chatType); return; }
+});
+document.addEventListener("submit", e => {
+  if (e.target.id === "fabAskForm"){
+    e.preventDefault();
+    const input = $("#fabAskInput"); sendAsk(input.value, "fabChatBox", chatType); input.value = "";
+  }
+});
 
 /* boot (after globe + live wire definitions) */
 persist();
