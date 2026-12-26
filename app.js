@@ -33,6 +33,7 @@ const S = {
   read: new Set(store.get("read", [])), affinity: store.get("affinity", {}),
   xp: store.get("xp", 0), font: store.get("font", 16.5),
 };
+let fbUser = null, fbDb = null, syncTimer = null, authReady = false;
 function persist(){
   store.set("saved", [...S.saved]); store.set("liked", [...S.liked]);
   store.set("read", [...S.read].slice(-300)); store.set("affinity", S.affinity);
@@ -674,7 +675,7 @@ function renderTicker(){
 
 /* --- welcome (signed-out) + onboarding (first login) --- */
 function viewSplash(){
-  app.innerHTML = `<section class="splash"><span class="splash-logo">⚡</span>
+  $("#app").innerHTML = `<section class="splash"><span class="splash-logo">⚡</span>
     <h1>AI <span class="grad">Pulse</span></h1><p>Warming up the live wire…</p>
     <span class="splash-bar"><i></i></span></section>`;
 }
@@ -690,7 +691,7 @@ const WELCOME_FEATURES = [
 ];
 function viewWelcome(){
   const top = [...S.articles].sort((a, b) => b.score - a.score).slice(0, 3);
-  app.innerHTML = `
+  $("#app").innerHTML = `
   <section class="welcome-hero reveal">
     <span class="tag">⚡ Live AI news · updated every 12 seconds</span>
     <h1>The AI world,<br><span class="grad">on your pulse.</span></h1>
@@ -750,7 +751,7 @@ function viewOnboarding(){
     <label class="ob-alert"><input type="checkbox" id="obHinglish" ${S.hinglish ? "checked" : ""}>
       <span><b>🇮🇳 Hinglish mode</b><small>Explanations in Hinglish, seedhi baat style</small></span></label>
     <div class="ob-bonus">🎁 Welcome bonus: <b>+50 XP</b> when you finish</div>`;
-  app.innerHTML = `<section class="onboard reveal">
+  $("#app").innerHTML = `<section class="onboard reveal">
     <span class="tag">👋 Welcome to AI Pulse · Step ${obStep} of 3</span>
     <div class="ob-dots">${dots}</div>${body}
     <div class="ob-actions">
@@ -909,7 +910,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=12").then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=13").then(r => r.update()).catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
