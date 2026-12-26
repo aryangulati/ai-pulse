@@ -506,3 +506,10 @@ img{max-width:100%}
   .compare-picks{flex-direction:column;align-items:stretch}
   .compare-picks b{text-align:center}
 }
+
+/* content always above decorative orbs; toast never blocks nav */
+.bg-orbs{z-index:0}
+.topbar,.ticker-wrap,main,footer{position:relative;z-index:1}
+.topbar{z-index:100}
+#toast{pointer-events:none;bottom:calc(104px + env(safe-area-inset-bottom))}
+@media(max-width:760px){.bg-orbs span{display:none!important}}

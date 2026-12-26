@@ -73,7 +73,7 @@ function hashId(str){ let h = 5381; for (let i = 0; i < str.length; i++) h = ((h
 let toastTimer;
 function toast(msg){
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
 }
 async function fetchJSON(url, ms = 9000){
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
@@ -790,7 +790,7 @@ document.addEventListener("click", e => {
 
 /* PWA: installable + offline shell (retention) */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js?v=6").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=7").catch(() => {});
 
 
 /* ---------- 🌍 revolving globe + ⚡ live wire (checks every 12 seconds) ---------- */
@@ -1321,7 +1321,7 @@ function viewModels(){
     <div class="two-col" id="compareBox"></div>
   </div>
   <div class="section-head"><div><h2>🏆 Leaderboard</h2><p>Ranked by overall Pulse rating.</p></div></div>
-  <div class="panel">${[...MODELS].sort((a, b) => (b[1] + b[2]) - (a[1] + a[2])).map((m, i) =>
+  <div class="panel">${[...MODELS].sort((a, b) => (b[1] + b[2] + b[3] + b[4]) - (a[1] + a[2] + a[3] + a[4])).map((m, i) =>
     `<div class="live-row" style="grid-template-columns:44px 1fr auto;padding:13px 12px">
       <b>${["🥇","🥈","🥉"][i] || "#" + (i + 1)}</b>
       <span><b>${esc(m[0])}</b><br><small class="muted">${esc(m[5])}</small></span>
